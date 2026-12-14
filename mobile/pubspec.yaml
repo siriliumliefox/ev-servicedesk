@@ -20,7 +20,7 @@ dependencies:
   flutter_svg: ^2.3.0              # контур схемы агрегатов — SVG-ассет (Глава 19, ADR 0023)
   image_picker: ^1.2.4             # вложения тикета: камера и галерея (Глава 20, ADR 0024 п. 9)
   web_socket_channel: ^3.0.3       # чат по тикету в реальном времени (Глава 20, ADR 0024 п. 8)
-  flutter_markdown_plus: ^1.0.12   # текст статьи базы знаний — CommonMark (Глава 20, ADR 0024 п. 7)
+  flutter_markdown_plus: ^1.1.0   # текст статьи базы знаний — CommonMark (Глава 20, ADR 0024 п. 7)
   url_launcher: ^6.3.3             # ссылки статей и видео вложений — во внешнем приложении
 
 dev_dependencies:
