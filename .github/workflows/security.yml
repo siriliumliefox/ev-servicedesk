@@ -50,7 +50,7 @@ jobs:
           node-version: "22"
 
       - name: Сборка веб-кабинетов (production, CSP)
-        if: ${{ inputs.web != '0' }}
+        if: ${{ github.event_name == 'schedule' || inputs.web != '0' }}
         run: |
           npm ci
           npm run build -w web-engineer -w web-admin
