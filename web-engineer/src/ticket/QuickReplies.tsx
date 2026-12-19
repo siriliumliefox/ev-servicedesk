@@ -38,7 +38,7 @@ export function QuickReplies({
     .sort((a, b) => relevance(b, modelName) - relevance(a, modelName))
 
   return (
-    <section aria-label="Быстрые ответы из базы знаний" className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3">
+    <section aria-label="Быстрые ответы из базы знаний" className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-subtle p-3">
       <TextField
         label="Поиск в базе знаний"
         type="search"
@@ -62,7 +62,7 @@ export function QuickReplies({
                 <Badge>{ARTICLE_TYPE_LABELS[a.article_type]}</Badge>
               </span>
               <span className="line-clamp-2 text-body-sm text-fg-muted">{a.content}</span>
-              <span className="flex gap-2">
+              <span className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   disabled={disabled}
