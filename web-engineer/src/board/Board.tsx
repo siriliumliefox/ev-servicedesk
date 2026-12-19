@@ -76,7 +76,12 @@ export function Board({
   const pointer = moves.pointer((id) => all.find((t) => t.id === id))
 
   return (
-    <section aria-label="Канбан-доска тикетов" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-6">
+    <section
+      aria-label="Канбан-доска тикетов"
+      data-ticket-board
+      tabIndex={-1}
+      className={`${selectedId === null ? 'flex' : 'hidden 2xl:flex'} min-h-0 min-w-0 flex-1 flex-col gap-4 p-3 sm:p-6`}
+    >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div role="group" aria-label="Фильтр по SLA" className="flex flex-wrap items-center gap-2">
           <span className="text-label text-fg-muted">SLA</span>
@@ -129,7 +134,7 @@ export function Board({
             </p>
           ) : null}
           <DndContext sensors={sensors} collisionDetection={pointerWithin} accessibility={{ announcements: SILENT }} {...pointer}>
-            <div className="grid min-h-0 flex-1 grid-cols-4 gap-3">
+            <div className="grid min-h-0 flex-1 grid-cols-[repeat(4,minmax(11rem,1fr))] gap-3 overflow-x-auto p-1">
               {TICKET_STATUSES.map((status) => {
                 const sorted = visible
                   .filter((t) => t.status === status)

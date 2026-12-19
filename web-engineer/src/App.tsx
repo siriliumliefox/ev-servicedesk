@@ -1,7 +1,7 @@
 // Кабинет инженера (Глава 8 — прототип, ADR 0012; глава 21 — реальный API, ADR 0025): канбан-доска слева,
 // карточка тикета справа (ТЗ раздел 9). Выбранный тикет — в адресе: `#/tickets/1042` (ссылку можно
 // переслать; после входа открывается она же). Тема по умолчанию тёмная (ТЗ раздел 6, ночные смены).
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   DemoPanel,
@@ -58,11 +58,32 @@ export default function App({
   const match = /^\/tickets\/(\d+)$/.exec(path)
   const selectedId = match ? Number(match[1]) : null
   const closeTicket = useCallback(() => navigate('/'), [navigate])
+  const workspace = useRef<HTMLDivElement>(null)
+  const openingCard = useRef<number | null>(null)
+  const hadTicket = useRef(false)
+
+  useEffect(() => {
+    if (selectedId !== null) {
+      hadTicket.current = true
+      if (openingCard.current !== selectedId) openingCard.current = null
+      return
+    }
+    if (!hadTicket.current) return
+    hadTicket.current = false
+
+    // Карточка могла переехать в другую колонку после ответа или исчезнуть из-за фильтра.
+    const board = workspace.current?.querySelector<HTMLElement>('[data-ticket-board]')
+    const trigger = openingCard.current === null ? null :
+      board?.querySelector<HTMLButtonElement>(`[data-ticket-open="${openingCard.current}"]`)
+    const target = trigger ?? board
+    target?.focus()
+    openingCard.current = null
+  }, [selectedId])
 
   useEffect(() => {
     if (selectedId === null) return
     // Esc диалогов и просмотра фото до окна не доходит — они останавливают его сами.
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeTicket()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && closeTicket()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedId, closeTicket])
@@ -74,13 +95,13 @@ export default function App({
 
   return (
     <NoticeProvider>
-      <div className="flex h-screen min-w-0 flex-col bg-canvas text-fg">
-        <header className="flex items-center justify-between gap-4 border-b border-border bg-surface px-6 py-3">
+      <div className="flex h-dvh min-w-0 flex-col bg-canvas text-fg">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-3 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <span aria-hidden="true" className="size-3 rounded-full bg-primary" />
             <h1 className="text-h2">EV-ServiceDesk · Кабинет инженера</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             {me.data && (
               <span className="text-body-sm text-fg-muted">
                 Инженер {me.data.phone ?? `#${me.data.id}`}
@@ -105,11 +126,14 @@ export default function App({
           <LoadingState />
         ) : (
           <EngineerContext.Provider value={env}>
-            <div className="flex min-h-0 flex-1">
+            <div ref={workspace} className="flex min-h-0 min-w-0 flex-1">
               <Board
                 version={version + boardTick}
                 selectedId={selectedId}
-                onSelect={(id) => navigate(`/tickets/${id}`)}
+                onSelect={(id) => {
+                  openingCard.current = id
+                  navigate(`/tickets/${id}`)
+                }}
               />
               {selectedId !== null && (
                 <TicketPanel

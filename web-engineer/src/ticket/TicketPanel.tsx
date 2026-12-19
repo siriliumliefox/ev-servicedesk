@@ -148,9 +148,9 @@ export function TicketPanel({
   }
 
   return (
-    <aside aria-label={`Карточка тикета #${ticketId}`} className="flex min-h-0 w-240 shrink-0 flex-col border-l border-border bg-surface">
-      <header className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
-        <div className="grid gap-2">
+    <aside aria-label={`Карточка тикета #${ticketId}`} className="flex min-h-0 w-full min-w-0 flex-col overflow-y-auto bg-surface wrap-anywhere 2xl:w-[min(60rem,58vw)] 2xl:shrink-0 2xl:overflow-hidden 2xl:border-l 2xl:border-border">
+      <header className="flex items-start justify-between gap-2 border-b border-border px-3 py-4 sm:gap-4 sm:px-6">
+        <div className="grid min-w-0 gap-2">
           <h2 ref={headingRef} tabIndex={-1} className="text-h2 outline-none">
             Тикет #{ticketId}
             {t ? ` · ${TICKET_CATEGORY_LABELS[t.category]}` : ''}
@@ -173,13 +173,13 @@ export function TicketPanel({
             </div>
           )}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Закрыть карточку тикета">
+        <Button variant="ghost" size="sm" onClick={onClose} className="shrink-0" aria-label="Закрыть карточку тикета">
           ✕
         </Button>
       </header>
 
       {live.lost && (
-        <div role="alert" className="flex items-center justify-between gap-4 border-b border-border bg-status-yellow-bg px-6 py-3">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-status-yellow-bg px-3 py-3 sm:px-6">
           <p className="text-label text-status-yellow-fg">
             {LOST_TEXT[live.lost]} Карточка доступна только для чтения и сейчас закроется.
           </p>
@@ -190,7 +190,7 @@ export function TicketPanel({
       )}
 
       {t && !t.client.is_active && !live.lost && (
-        <div role="status" className="border-b border-border bg-status-red-bg px-6 py-3">
+        <div role="status" className="border-b border-border bg-status-red-bg px-3 py-3 sm:px-6">
           <p className="text-label text-status-red-fg">{BLOCKED_TEXT}</p>
         </div>
       )}
@@ -203,7 +203,7 @@ export function TicketPanel({
         <LoadingState label="Загрузка тикета…" />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-3 sm:px-6">
             {canClaim && (
               <Button disabled={busy} onClick={() => act(() => repo.claimTicket(ticketId))}>
                 Взять в работу
@@ -229,9 +229,9 @@ export function TicketPanel({
             <InlineError error={actionError} />
           </div>
 
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_24rem]">
-            <section aria-label="Переписка" className="flex min-h-0 flex-col border-r border-border">
-              <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] 2xl:min-h-0 2xl:flex-1 2xl:grid-cols-[minmax(0,1fr)_minmax(0,40%)]">
+            <section aria-label="Переписка" className="flex min-h-0 min-w-0 flex-col 2xl:border-r 2xl:border-border">
+              <ol className="flex flex-col gap-3 px-3 py-4 sm:px-6 2xl:min-h-0 2xl:flex-1 2xl:overflow-y-auto">
                 <li className="rounded-md bg-surface-subtle p-3 text-body-sm">
                   <span className="text-label">Обращение: </span>
                   <span className="whitespace-pre-line">{t.description}</span>
@@ -246,7 +246,7 @@ export function TicketPanel({
                 )}
               </ol>
 
-              <form onSubmit={onSubmit} className="grid gap-3 border-t border-border px-6 py-4">
+              <form onSubmit={onSubmit} className="grid min-w-0 gap-3 border-t border-border px-3 py-4 sm:px-6">
                 {showReplies && (
                   <QuickReplies
                     modelName={modelName}
@@ -266,7 +266,7 @@ export function TicketPanel({
                   hint={replyHint(t, meId)}
                   onChange={(e) => setDraft(e.target.value)}
                 />
-                <div className="flex justify-between gap-2">
+                <div className="flex flex-wrap justify-between gap-2">
                   <Button
                     variant="secondary"
                     aria-expanded={showReplies}
@@ -282,7 +282,7 @@ export function TicketPanel({
               </form>
             </section>
 
-            <div className="min-h-0 overflow-y-auto px-4 py-4">
+            <div className="min-w-0 border-t border-border px-3 py-4 sm:px-4 2xl:min-h-0 2xl:overflow-y-auto 2xl:border-t-0">
               <VehiclePanel ticket={t} editable={isMine && t.status !== 'resolved'} onChanged={live.reload} />
             </div>
           </div>

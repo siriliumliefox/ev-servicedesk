@@ -82,6 +82,7 @@ export function TicketCard({
     >
       <button
         type="button"
+        data-ticket-open={ticket.id}
         aria-current={highlight === 'selected' ? 'true' : undefined}
         aria-label={`Тикет #${ticket.id}, ${TICKET_CATEGORY_LABELS[ticket.category]}`}
         onClick={onSelect}

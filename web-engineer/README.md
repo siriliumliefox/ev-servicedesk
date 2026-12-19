@@ -16,6 +16,7 @@ ADR 0025 (реальный API, глава 21).
 
 ```bash
 npm test -w web-engineer                 # Vitest: доска, карточка, перенос с клавиатуры, вход, живые события
+(cd web-engineer && npx playwright test -c playwright.fixtures.config.ts) # узкая карточка и фокус, без backend
 web-engineer/scripts/e2e.sh              # Playwright на стеке из образа-кандидата: Chromium, Firefox, WebKit
 web-engineer/scripts/engineer_run.sh     # ручная проверка: стек, 2 инженера, кабинет на :5175 (MOBILE=1 — и iOS Simulator)
 ```

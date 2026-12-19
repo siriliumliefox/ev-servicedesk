@@ -181,13 +181,14 @@ describe('карточка тикета', () => {
     expect(keys[2]).not.toBe(keys[0])
   })
 
-  it('выбранный тикет — в адресе; Escape закрывает карточку', async () => {
+  it('выбранный тикет — в адресе; Escape закрывает карточку и возвращает фокус', async () => {
     const { user, click } = setup()
     await click(await card(1042))
     expect(window.location.hash).toBe('#/tickets/1042')
-    await screen.findByRole('complementary', { name: 'Карточка тикета #1042' })
+    expect(await screen.findByRole('heading', { name: /^Тикет #1042/ })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('complementary', { name: /Карточка тикета/ })).toBeNull()
+    expect(await card(1042)).toHaveFocus()
   })
 })
 
