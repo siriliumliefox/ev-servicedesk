@@ -55,6 +55,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   final _scroll = ScrollController();
   late final AttachmentUploads _uploads = AttachmentUploads(_app.repository)..addListener(_changed);
   bool _sending = false;
+  int _draftRevision = 0;
   // Ошибка отправки — над полем ввода, а не всплывающим сообщением: оно на 4 с закрывало поле и кнопку
   // «Отправить», повторить отправку было нельзя (#105).
   String? _sendError;
@@ -162,6 +163,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
       });
 
   Future<void> _send() async {
+    if (_sending) return;
     final body = _controller.text.trim();
     if (body.isEmpty && _uploads.isEmpty) return;
     final blocker = _uploads.blocker;
@@ -174,6 +176,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
       _sendError = null;
     });
     final text = body.isEmpty ? 'Вложение' : body;
+    final draftRevision = _draftRevision;
+    final sentItems = _uploads.items;
     final attachments = _uploads.uploaded;
     final key = _retryKey.forDraft([text, for (final a in attachments) a.key].join('\n'));
     try {
@@ -183,11 +187,12 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         attachments: attachments,
         clientRequestId: key,
       );
+      if (!mounted) return;
       _retryKey.reset();
       setState(() {
         _messages[m.id] = m;
-        _controller.clear();
-        _uploads.clear();
+        if (_draftRevision == draftRevision) _controller.clear();
+        _uploads.removeSent(sentItems);
       });
       _scrollToEnd();
     } on Exception catch (e) {
@@ -316,6 +321,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                           child: TextField(
                             key: const Key('message'),
                             controller: _controller,
+                            onChanged: (_) => _draftRevision++,
                             minLines: 1,
                             maxLines: 4,
                             textCapitalization: TextCapitalization.sentences,

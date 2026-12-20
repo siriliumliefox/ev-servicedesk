@@ -73,9 +73,11 @@ class AttachmentUploads extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clear() {
-    _items.clear();
-    notifyListeners();
+  /// Убирает только уже отправленные файлы, не затрагивая следующий черновик.
+  void removeSent(List<PendingAttachment> sent) {
+    final count = _items.length;
+    _items.removeWhere(sent.contains);
+    if (_items.length != count) notifyListeners();
   }
 
   void _enqueue(PendingAttachment item) {

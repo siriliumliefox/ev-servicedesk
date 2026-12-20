@@ -28,6 +28,17 @@ class _Repo extends PrototypeRepository {
   final unregistered = <String>[];
   final opened = <int>[];
   var failUploads = 0;
+  Completer<void>? sendGate;
+  final sent = <(String, List<String>)>[];
+
+  @override
+  Future<TicketMessage> sendMessage(int ticketId, String body,
+      {List<UploadedAttachment> attachments = const [], String? clientRequestId}) async {
+    sent.add((body, [for (final attachment in attachments) attachment.fileName]));
+    if (sendGate case final gate?) await gate.future;
+    return super.sendMessage(ticketId, body, attachments: attachments, clientRequestId: clientRequestId);
+  }
+
 
   @override
   TicketLive watchTicket(int ticketId, {required int afterId}) => live;
@@ -280,6 +291,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('attachment-0')), findsNothing, reason: 'отправлено — лоток пуст');
       expect(find.text('Вложение'), findsOneWidget, reason: 'сообщение без текста — подпись «Вложение»');
+    });
+  });
+
+  group('черновик во время отправки', () {
+    testWidgets('новый текст и фото сохраняются после ответа на предыдущую отправку', (tester) async {
+      final gate = Completer<void>();
+      final repo = _Repo()..sendGate = gate;
+      final source = _Source()..next = _photo;
+      await _pump(tester, repo, source: source);
+      await _openChat(tester, 1042);
+      final input = find.byKey(const Key('message'));
+      final send = find.byKey(const Key('send'));
+      await tester.enterText(input, 'Первое сообщение');
+      await _attach(tester, 'attach-photo-gallery');
+      await tester.tap(send);
+      await tester.pump();
+      expect(repo.sent.single.$1, 'Первое сообщение');
+      expect(repo.sent.single.$2, ['IMG_0001.jpg']);
+
+      await tester.enterText(input, 'Следующий черновик');
+      source.next = const LocalAttachment(
+        path: '/tmp/IMG_0002.jpg',
+        fileType: AttachmentType.photo,
+        sizeBytes: 3 * 1024 * 1024,
+      );
+      await tester.tap(find.byKey(const Key('attach')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('attach-photo-gallery')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Фото 2 · 3,0 МБ'), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Первое сообщение'), findsOneWidget);
+      expect(tester.widget<TextField>(input).controller?.text, 'Следующий черновик');
+      expect(find.text('Фото 1 · 3,0 МБ'), findsOneWidget);
+      expect(find.text('Фото 1 · 2,0 МБ'), findsNothing);
+
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(repo.sent.last.$1, 'Следующий черновик');
+      expect(repo.sent.last.$2, ['IMG_0002.jpg']);
+      expect(tester.widget<TextField>(input).controller?.text, isEmpty);
+      expect(find.byKey(const Key('attachment-0')), findsNothing);
+    });
+
+    testWidgets('можно покинуть чат, не дожидаясь ответа сервера', (tester) async {
+      final gate = Completer<void>();
+      final repo = _Repo()..sendGate = gate;
+      await _pump(tester, repo);
+      await _openChat(tester, 1042);
+      final input = find.byKey(const Key('message'));
+      await tester.enterText(input, 'Отправил перед выходом');
+      await tester.tap(find.byKey(const Key('send')));
+      await tester.pump();
+      expect(repo.sent.single.$1, 'Отправил перед выходом');
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 
