@@ -1,6 +1,7 @@
 // #111 (ADR 0031): повтор отправки после обрыва связи не создаёт дубль. Сервер записал обращение или
 // сообщение, а ответ до клиента не дошёл («Нет подключения к интернету», текст остаётся в поле); повтор
 // того же черновика уходит с тем же ключом client_request_id, и сервер отвечает уже записанным.
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ final _uuidV4 = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}
 class _LossyRepo extends PrototypeRepository {
   _LossyRepo() : super(latency: Duration.zero);
 
+  Completer<void>? ticketResponse;
   bool loseNextResponse = false;
   final keys = <String?>[];
 
@@ -30,7 +32,9 @@ class _LossyRepo extends PrototypeRepository {
   @override
   Future<Ticket> createTicket(TicketDraft draft) async {
     keys.add(draft.clientRequestId);
-    return _maybeLose(await super.createTicket(draft));
+    final ticket = await super.createTicket(draft);
+    await ticketResponse?.future;
+    return _maybeLose(ticket);
   }
 
   @override
@@ -118,6 +122,41 @@ void main() {
     await _tap(tester, find.byKey(const Key('send')));
     expect(repo.keys.last, isNot(repo.keys.first));
     expect(find.text(text), findsNWidgets(2));
+  });
+
+  testWidgets('новое обращение: черновик недоступен до ответа сервера', (tester) async {
+    final repo = await _pump(tester);
+    await _tap(tester, find.byKey(const Key('new-ticket')));
+    await _tap(tester, find.byKey(const Key('vehicle-101')));
+    await _tap(tester, find.byKey(const Key('category-audio')));
+    final description = find.byKey(const Key('description'));
+    final submit = find.byKey(const Key('submit-ticket'));
+    final attach = find.byKey(const Key('attach'));
+    await tester.enterText(description, 'Нет звука');
+    final response = repo.ticketResponse = Completer<void>();
+    repo.loseNextResponse = true;
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pump();
+
+    expect(repo.keys, hasLength(1));
+    expect(tester.widget<TextField>(description).enabled, isFalse);
+    expect(tester.widget<OutlinedButton>(attach).onPressed, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('Новое обращение'), findsOneWidget);
+
+    response.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(description).enabled, isNot(false));
+    expect(tester.widget<TextField>(description).controller!.text, 'Нет звука');
+    expect(tester.widget<OutlinedButton>(attach).onPressed, isNotNull);
+    await _waitSnackGone(tester);
+    await _tap(tester, submit);
+    expect(repo.keys, hasLength(2));
+    expect(repo.keys.last, repo.keys.first);
+    expect(find.text('Обращение №1100 создано. Инженер ответит в чате'), findsOneWidget);
   });
 
   testWidgets('новое обращение: ответ потерян — повтор с тем же ключом, обращение одно', (tester) async {

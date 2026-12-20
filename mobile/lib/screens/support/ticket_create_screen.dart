@@ -73,6 +73,7 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
   String? _categoryError;
   String? _descriptionError;
   bool _busy = false;
+  bool _pickingAttachment = false;
 
   bool get _booking => widget.booking != null;
 
@@ -93,6 +94,7 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
       ].join('\n');
 
   Future<void> _submit() async {
+    if (_busy || _pickingAttachment) return;
     final app = AppScope.read(context);
     final vehicleId = _selectedVehicleId(app.vehicles);
     setState(() {
@@ -114,6 +116,7 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
       showErrorSnack(context, blocker);
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     final description = _ticketDescription;
     final attachments = _uploads.uploaded;
@@ -142,9 +145,9 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
         builder: (_) => TicketChatScreen(ticket: ticket, notice: _booking ? bookingSentNotice : null),
       ));
     } on Exception catch (e) {
-      if (mounted) showErrorSnack(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showErrorSnack(context, e);
     }
   }
 
@@ -175,109 +178,126 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
     final app = AppScope.of(context);
     final vehicleId = _selectedVehicleId(app.vehicles);
     final vehicle = app.vehicles.where((v) => v.id == vehicleId).firstOrNull;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.booking?.title ?? 'Новое обращение')),
-      body: SafeArea(
-        child: ListView(
-          controller: _scroll,
-          padding: const EdgeInsets.all(EvSpace.s4),
-          children: [
-            if (app.vehicles.length > 1) ...[
-              Text('По какому автомобилю?', key: _vehicleQuestion, style: text.titleMedium),
-              const SizedBox(height: EvSpace.s2),
-              Wrap(
-                spacing: EvSpace.s2,
-                runSpacing: EvSpace.s2,
-                children: [
-                  for (final v in app.vehicles)
-                    ChoiceChip(
-                      key: Key('vehicle-${v.id}'),
-                      label: Text('${v.vehicleModel.title} · ${v.vinMasked}'),
-                      selected: v.id == vehicleId,
-                      onSelected: (_) => setState(() {
-                        _vehicleId = v.id;
-                        _vehicleError = null;
-                      }),
-                    ),
-                ],
-              ),
-              if (_vehicleError != null) FieldError(_vehicleError!),
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: !_busy,
+          title: Text(widget.booking?.title ?? 'Новое обращение'),
+        ),
+        body: SafeArea(
+          child: ListView(
+            controller: _scroll,
+            padding: const EdgeInsets.all(EvSpace.s4),
+            children: [
+              if (app.vehicles.length > 1) ...[
+                Text('По какому автомобилю?', key: _vehicleQuestion, style: text.titleMedium),
+                const SizedBox(height: EvSpace.s2),
+                Wrap(
+                  spacing: EvSpace.s2,
+                  runSpacing: EvSpace.s2,
+                  children: [
+                    for (final v in app.vehicles)
+                      ChoiceChip(
+                        key: Key('vehicle-${v.id}'),
+                        label: Text('${v.vehicleModel.title} · ${v.vinMasked}'),
+                        selected: v.id == vehicleId,
+                        onSelected: _busy ? null : (_) => setState(() {
+                          _vehicleId = v.id;
+                          _vehicleError = null;
+                        }),
+                      ),
+                  ],
+                ),
+                if (_vehicleError != null) FieldError(_vehicleError!),
+                const SizedBox(height: EvSpace.s6),
+              ],
+              if (_booking) ...[
+                Text('Когда удобно приехать', style: text.titleMedium),
+                const SizedBox(height: EvSpace.s1),
+                Text(
+                  'Необязательно. Точные дату и время предложит инженер',
+                  style: text.bodyMedium?.copyWith(color: c.fgMuted),
+                ),
+                const SizedBox(height: EvSpace.s2),
+                Wrap(
+                  spacing: EvSpace.s2,
+                  runSpacing: EvSpace.s2,
+                  children: [
+                    for (final (i, option) in visitTimeOptions.indexed)
+                      ChoiceChip(
+                        key: Key('visit-time-$i'),
+                        label: Text(option),
+                        selected: _visitTime == option,
+                        onSelected: _busy ? null : (selected) => setState(() => _visitTime = selected ? option : null),
+                      ),
+                  ],
+                ),
+              ] else ...[
+                Text('Что случилось?', key: _categoryQuestion, style: text.titleMedium),
+                const SizedBox(height: EvSpace.s2),
+                Wrap(
+                  spacing: EvSpace.s2,
+                  runSpacing: EvSpace.s2,
+                  children: [
+                    for (final cat in TicketCategory.values)
+                      ChoiceChip(
+                        key: Key('category-${cat.name}'),
+                        label: Text(cat.label),
+                        selected: _category == cat,
+                        onSelected: _busy ? null : (_) => setState(() {
+                          _category = cat;
+                          _categoryError = null;
+                        }),
+                      ),
+                  ],
+                ),
+                if (_categoryError != null) FieldError(_categoryError!),
+              ],
               const SizedBox(height: EvSpace.s6),
+              TextField(
+                key: const Key('description'),
+                controller: _description,
+                enabled: !_busy,
+                minLines: 3,
+                maxLines: 8,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: _booking ? 'Что нужно сделать' : 'Описание',
+                  errorText: _descriptionError,
+                ),
+              ),
+              const SizedBox(height: EvSpace.s4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: AttachButton(
+                  uploads: _uploads,
+                  canEdit: () => !_busy,
+                  picking: _pickingAttachment,
+                  onPickingChanged: (picking) {
+                    if (mounted) setState(() => _pickingAttachment = picking);
+                  },
+                ),
+              ),
+              if (!_uploads.isEmpty) ...[
+                const SizedBox(height: EvSpace.s3),
+                AttachmentTray(uploads: _uploads, enabled: !_busy),
+              ],
+              const SizedBox(height: EvSpace.s6),
+              InfoNote(
+                text: vehicle == null
+                    ? 'Прикрепим автоматически модель и версию прошивки выбранного автомобиля'
+                    : 'Прикрепим автоматически: ${vehicle.vehicleModel.title}'
+                        '${vehicle.currentFirmwareVersion != null ? ', прошивка ${vehicle.currentFirmwareVersion}' : ''}',
+              ),
+              const SizedBox(height: EvSpace.s6),
+              FilledButton(
+                key: const Key('submit-ticket'),
+                onPressed: _busy || _pickingAttachment ? null : _submit,
+                child: _busy ? const ButtonProgress() : Text(_booking ? 'Отправить заявку' : 'Отправить'),
+              ),
             ],
-            if (_booking) ...[
-              Text('Когда удобно приехать', style: text.titleMedium),
-              const SizedBox(height: EvSpace.s1),
-              Text(
-                'Необязательно. Точные дату и время предложит инженер',
-                style: text.bodyMedium?.copyWith(color: c.fgMuted),
-              ),
-              const SizedBox(height: EvSpace.s2),
-              Wrap(
-                spacing: EvSpace.s2,
-                runSpacing: EvSpace.s2,
-                children: [
-                  for (final (i, option) in visitTimeOptions.indexed)
-                    ChoiceChip(
-                      key: Key('visit-time-$i'),
-                      label: Text(option),
-                      selected: _visitTime == option,
-                      onSelected: (selected) => setState(() => _visitTime = selected ? option : null),
-                    ),
-                ],
-              ),
-            ] else ...[
-              Text('Что случилось?', key: _categoryQuestion, style: text.titleMedium),
-              const SizedBox(height: EvSpace.s2),
-              Wrap(
-                spacing: EvSpace.s2,
-                runSpacing: EvSpace.s2,
-                children: [
-                  for (final cat in TicketCategory.values)
-                    ChoiceChip(
-                      key: Key('category-${cat.name}'),
-                      label: Text(cat.label),
-                      selected: _category == cat,
-                      onSelected: (_) => setState(() {
-                        _category = cat;
-                        _categoryError = null;
-                      }),
-                    ),
-                ],
-              ),
-              if (_categoryError != null) FieldError(_categoryError!),
-            ],
-            const SizedBox(height: EvSpace.s6),
-            TextField(
-              key: const Key('description'),
-              controller: _description,
-              minLines: 3,
-              maxLines: 8,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                labelText: _booking ? 'Что нужно сделать' : 'Описание',
-                errorText: _descriptionError,
-              ),
-            ),
-            const SizedBox(height: EvSpace.s4),
-            Align(alignment: Alignment.centerLeft, child: AttachButton(uploads: _uploads)),
-            if (!_uploads.isEmpty) ...[
-              const SizedBox(height: EvSpace.s3),
-              AttachmentTray(uploads: _uploads),
-            ],
-            const SizedBox(height: EvSpace.s6),
-            InfoNote(
-              text: vehicle == null
-                  ? 'Прикрепим автоматически модель и версию прошивки выбранного автомобиля'
-                  : 'Прикрепим автоматически: ${vehicle.vehicleModel.title}'
-                      '${vehicle.currentFirmwareVersion != null ? ', прошивка ${vehicle.currentFirmwareVersion}' : ''}',
-            ),
-            const SizedBox(height: EvSpace.s6),
-            FilledButton(
-              key: const Key('submit-ticket'),
-              onPressed: _busy ? null : _submit,
-              child: _busy ? const ButtonProgress() : Text(_booking ? 'Отправить заявку' : 'Отправить'),
-            ),
-          ],
+          ),
         ),
       ),
     );
