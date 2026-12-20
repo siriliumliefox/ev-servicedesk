@@ -73,8 +73,8 @@ export function Users({ onOpen }: { onOpen: (id: number) => void }) {
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_24rem] items-start gap-6">
-      <section aria-labelledby="users-title" className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <section aria-labelledby="users-title" className="grid min-w-0 gap-4">
         <h2 id="users-title" className="sr-only">
           Список пользователей
         </h2>
@@ -83,12 +83,12 @@ export function Users({ onOpen }: { onOpen: (id: number) => void }) {
             label="Поиск по телефону"
             type="search"
             inputMode="tel"
-            className="w-64"
+            className="w-64 max-w-full"
             placeholder="+375 29…"
             value={search}
             onChange={(e) => filter(setSearch)(e.target.value)}
           />
-          <div role="group" aria-label="Роль" className="flex items-center gap-2">
+          <div role="group" aria-label="Роль" className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-label text-fg-muted">Роль</span>
             {ROLE_FILTERS.map(([value, label]) => (
               <Chip key={value} selected={role === value} onClick={() => filter(setRole)(value)}>
@@ -96,7 +96,7 @@ export function Users({ onOpen }: { onOpen: (id: number) => void }) {
               </Chip>
             ))}
           </div>
-          <div role="group" aria-label="Статус" className="flex items-center gap-2">
+          <div role="group" aria-label="Статус" className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-label text-fg-muted">Статус</span>
             {ACTIVE_FILTERS.map(([value, label]) => (
               <Chip key={value} selected={active === value} onClick={() => filter(setActive)(value)}>
@@ -114,7 +114,7 @@ export function Users({ onOpen }: { onOpen: (id: number) => void }) {
           <EmptyState title="Никого не найдено">Измените фильтры или поиск.</EmptyState>
         ) : (
           <>
-            <Card className="p-0">
+            <Card role="region" aria-label="Таблица пользователей" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
               <table className="w-full text-body-sm">
                 <thead className="text-left text-fg-muted">
                   <tr className="border-b border-border">
