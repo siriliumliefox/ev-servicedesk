@@ -4,9 +4,16 @@
 import 'models.dart';
 import 'ticket_live.dart';
 
+enum OfflineKind { timeout, socket, io, client }
+
 /// Нет сети / сервер недоступен — экран показывает состояние ошибки с «Повторить».
 class OfflineException implements Exception {
-  const OfflineException();
+  const OfflineException({this.kind, this.socketCode});
+
+  final OfflineKind? kind;
+
+  /// Числовой код ОС, без адреса, URL и исходного сообщения.
+  final int? socketCode;
 
   @override
   String toString() => 'Нет подключения к интернету';
