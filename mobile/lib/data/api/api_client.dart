@@ -1,7 +1,7 @@
 // HTTP-транспорт клиента (ADR 0022): JSON, тайм-аут, ошибки контракта, сессия и обновление токенов.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File, IOException;
+import 'dart:io' show File, IOException, SocketException;
 
 import 'package:http/http.dart' as http;
 
@@ -120,11 +120,13 @@ class ApiClient {
       response = await _http.send(request).timeout(limit);
       await response.stream.drain<void>().timeout(timeout);
     } on TimeoutException {
-      throw const OfflineException();
+      throw const OfflineException(kind: OfflineKind.timeout);
+    } on SocketException catch (error) {
+      throw OfflineException(kind: OfflineKind.socket, socketCode: error.osError?.errorCode);
     } on IOException {
-      throw const OfflineException();
+      throw const OfflineException(kind: OfflineKind.io);
     } on http.ClientException {
-      throw const OfflineException();
+      throw const OfflineException(kind: OfflineKind.client);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException('UPLOAD_FAILED', errorText('UPLOAD_FAILED'));
@@ -182,11 +184,13 @@ class ApiClient {
     try {
       return await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
     } on TimeoutException {
-      throw const OfflineException();
+      throw const OfflineException(kind: OfflineKind.timeout);
+    } on SocketException catch (error) {
+      throw OfflineException(kind: OfflineKind.socket, socketCode: error.osError?.errorCode);
     } on IOException {
-      throw const OfflineException(); // сокет, DNS, TLS
+      throw const OfflineException(kind: OfflineKind.io);
     } on http.ClientException {
-      throw const OfflineException();
+      throw const OfflineException(kind: OfflineKind.client);
     }
   }
 
