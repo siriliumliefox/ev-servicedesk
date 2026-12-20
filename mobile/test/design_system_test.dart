@@ -1,6 +1,6 @@
 // Дизайн-система в Flutter (Глава 6, Issue #34): тап-зоны ≥ 44×44, статусы «не только цветом»,
 // тема на токенах. Контраст и сетка проверяются по design/tokens.json — npm run test:tokens.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ev_servicedesk/theme/app_theme.dart';

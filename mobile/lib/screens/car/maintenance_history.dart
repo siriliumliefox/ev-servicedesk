@@ -1,6 +1,6 @@
 // История ТО постранично (глава 18) — в карточке авто вся, в карточке агрегата — история агрегата: его замены
 // и работы по нему с меткой вида записи (глава 19, ADR 0023 п. 2).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

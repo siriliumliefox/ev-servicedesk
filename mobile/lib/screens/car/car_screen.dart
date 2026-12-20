@@ -1,6 +1,6 @@
 // Главный экран «Авто»: переключатель авто + интерактивная схема агрегатов + список статусов.
 // Правило 3-х кликов: статус агрегата — 1 тап по зоне схемы или строке списка.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

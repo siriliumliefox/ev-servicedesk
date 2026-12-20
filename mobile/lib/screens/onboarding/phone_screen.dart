@@ -1,5 +1,5 @@
 // Онбординг, шаг 1: телефон → запрос SMS-кода (POST /auth/phone/request-code).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';

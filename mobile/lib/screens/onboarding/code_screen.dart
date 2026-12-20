@@ -2,7 +2,7 @@
 // Ограничение попыток — на сервере (ТЗ раздел 7); повторная отправка — после ttl.
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';

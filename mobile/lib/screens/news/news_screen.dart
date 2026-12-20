@@ -1,6 +1,6 @@
 // «Новости»: новости и акции из ленты уведомлений (ADR 0024 п. 6). Прошивки и напоминания о ТО — в центре
 // уведомлений (колокольчик в шапке).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/models.dart';
 import '../../ui/demo_panel.dart';

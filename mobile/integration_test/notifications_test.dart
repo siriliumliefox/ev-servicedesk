@@ -4,7 +4,7 @@
 // раздел notifications). Клиент входит по SMS-коду и видит в центре уведомлений прошивку и напоминание о ТО;
 // напоминание ведёт к записи на ТО по этому авто.
 // Запуск: mobile/scripts/e2e_ui.sh (iOS Simulator), в CI — Android-эмулятор (mobile-ui-e2e.yml).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

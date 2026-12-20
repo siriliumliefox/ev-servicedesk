@@ -1,7 +1,10 @@
 // «Обучение»: инструкции для модели выбранного авто (GET /knowledge-articles?article_type=guide).
 // Правило 3-х кликов: обучающий материал — 2 тапа («Обучение» → статья); для другого авто аккаунта — 4
 // («Обучение» → переключатель → авто → статья): переключатель тот же, что на «Авто» (U-06, глава 9).
-import 'package:flutter/material.dart';
+// flutter_markdown_plus ещё принимает ThemeData из старой библиотеки Material.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy show Theme;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -151,25 +154,30 @@ class ArticleScreen extends StatelessWidget {
           children: [
             Text(article.title, style: text.headlineMedium),
             const SizedBox(height: EvSpace.s4),
-            MarkdownBody(
-              key: const Key('article-content'),
-              data: article.content,
-              styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                p: text.bodyLarge,
-                h1: text.titleLarge,
-                h2: text.titleLarge,
-                h3: text.titleMedium,
-                listBullet: text.bodyLarge,
-                pPadding: const EdgeInsets.only(bottom: EvSpace.s2),
-                blockSpacing: EvSpace.s3,
+            // ignore: deprecated_member_use
+            MaterialUiCompatibilityBridge(
+              child: Builder(
+                builder: (context) => MarkdownBody(
+                  key: const Key('article-content'),
+                  data: article.content,
+                  styleSheet: MarkdownStyleSheet.fromTheme(legacy.Theme.of(context)).copyWith(
+                    p: text.bodyLarge,
+                    h1: text.titleLarge,
+                    h2: text.titleLarge,
+                    h3: text.titleMedium,
+                    listBullet: text.bodyLarge,
+                    pPadding: const EdgeInsets.only(bottom: EvSpace.s2),
+                    blockSpacing: EvSpace.s3,
+                  ),
+                  imageBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  onTapLink: (_, href, __) {
+                    final uri = href == null ? null : Uri.tryParse(href);
+                    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+                      launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
+                ),
               ),
-              imageBuilder: (_, __, ___) => const SizedBox.shrink(),
-              onTapLink: (_, href, __) {
-                final uri = href == null ? null : Uri.tryParse(href);
-                if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-                  launchUrl(uri, mode: LaunchMode.externalApplication);
-                }
-              },
             ),
           ],
         ),

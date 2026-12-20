@@ -1,5 +1,5 @@
 // Общие шаги UI E2E (главы 18–19): приложение на симуляторе ходит в настоящий стек backend.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Ждать, пока появится хотя бы один из виджетов: запросы идут к настоящему серверу, pumpAndSettle сеть не ждёт.

@@ -1,6 +1,6 @@
 // Дерево решений по типовой ошибке (GET /knowledge-articles/{id}/decision-tree):
 // шаги самопомощи → «решено» или эскалация в тикет с подставленной категорией и ходом диагностики.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

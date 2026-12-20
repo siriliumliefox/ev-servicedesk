@@ -1,7 +1,7 @@
 // Интерактивная схема автомобиля (вид сверху, перед — вверху): зоны-агрегаты со статусом «светофор».
 // ТЗ раздел 6: читается от 360 px, зона тапа ≥ 44×44; статус — цвет + форма иконки + подпись (Semantics).
 // Контур — SVG-ассет, зоны — виджеты поверх него: тап-зона и Semantics не зависят от рисунка (ADR 0023 п. 1).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../data/models.dart';

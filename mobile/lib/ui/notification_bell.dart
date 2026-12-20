@@ -1,5 +1,5 @@
 // Колокольчик в шапке разделов (ADR 0024 п. 6): счётчик непрочитанных, открывает центр уведомлений.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
 import '../screens/news/notification_feed.dart';

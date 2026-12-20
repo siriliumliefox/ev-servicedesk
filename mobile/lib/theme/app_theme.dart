@@ -1,6 +1,6 @@
 // Тема Material 3 на дизайн-токенах (Глава 6, ADR 0010).
 // Цвета, шкалы и размеры — tokens.g.dart (генерируется из design/tokens.json).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'tokens.g.dart';
 

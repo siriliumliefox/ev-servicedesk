@@ -7,11 +7,13 @@ version: 0.1.0
 # API: --dart-define=API_BASE_URL=http://host:8000 — реальный backend; без него — прототип на фикстурах.
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  sdk: ">=3.4.0 <4.0.0"  # Языковой режим проекта; минимальный SDK задаёт версия Flutter ниже.
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: 1.0.0             # официальная вынесенная библиотека; 1.0.0 повторяет Material из Flutter
   http: ^1.2.0
   flutter_secure_storage: ^11.2.0   # refresh-токен в Keychain/Keystore (Глава 18, ADR 0022)
   shared_preferences: ^2.3.0       # метка первого запуска: очистка Keychain после переустановки
