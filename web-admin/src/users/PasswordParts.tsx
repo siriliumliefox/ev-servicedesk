@@ -16,10 +16,10 @@ export function PasswordInput({
   onChange: (value: string) => void
 }) {
   return (
-    <div className="flex items-start gap-2">
+    <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row">
       <TextField
         label={label}
-        className="flex-1"
+        className="w-full min-w-0 sm:w-auto sm:flex-1"
         autoComplete="new-password"
         spellCheck={false}
         maxLength={PASSWORD_MAX}
@@ -28,7 +28,7 @@ export function PasswordInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <Button type="button" variant="secondary" className="mt-7" onClick={() => onChange(generatePassword())}>
+      <Button type="button" variant="secondary" className="shrink-0 sm:mt-7" onClick={() => onChange(generatePassword())}>
         Сгенерировать
       </Button>
     </div>

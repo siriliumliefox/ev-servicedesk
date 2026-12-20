@@ -67,7 +67,7 @@ export function UserCard({ userId, onBack }: { userId: number; onBack: () => voi
   const refresh = () => setVersion((v) => v + 1)
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4">
       <div>
         <Button variant="ghost" size="sm" onClick={onBack}>
           ← К списку пользователей
@@ -78,7 +78,7 @@ export function UserCard({ userId, onBack }: { userId: number; onBack: () => voi
       ) : !user.data ? (
         <LoadingState />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)_26rem] items-start gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
           <EngineerTickets user={user.data} tickets={tickets} onChanged={refresh} />
           <UserActions key={`${user.data.role}-${user.data.is_active}`} user={user.data} openTickets={tickets.data?.length ?? 0} onChanged={refresh} />
         </div>
@@ -179,7 +179,7 @@ function UserActions({ user, openTickets, onChanged }: { user: UserPublic; openT
   }
 
   return (
-    <Card className="grid gap-4">
+    <Card className="grid min-w-0 gap-4 wrap-anywhere">
       <div className="grid gap-1">
         <h2 className="text-h3 tabular-nums">{phone}</h2>
         <p className="flex flex-wrap items-center gap-2 text-body-sm text-fg-muted">
@@ -200,8 +200,8 @@ function UserActions({ user, openTickets, onChanged }: { user: UserPublic; openT
               <h3 id="role-title" className="text-label">
                 Роль
               </h3>
-              <div className="flex items-end gap-2">
-                <Select label="Роль сотрудника" className="flex-1" value={role} onChange={(e) => setRole(e.target.value as 'engineer' | 'admin')}>
+              <div className="flex flex-wrap items-end gap-2">
+                <Select label="Роль сотрудника" className="min-w-0 flex-1" value={role} onChange={(e) => setRole(e.target.value as 'engineer' | 'admin')}>
                   <option value="engineer">{USER_ROLE_LABELS.engineer}</option>
                   <option value="admin">{USER_ROLE_LABELS.admin}</option>
                 </Select>
@@ -299,7 +299,7 @@ function EngineerTickets({
   }
 
   return (
-    <section aria-labelledby="tickets-title" className="grid gap-3">
+    <section aria-labelledby="tickets-title" className="grid min-w-0 gap-3">
       <h2 id="tickets-title" className="text-h3">
         Нерешённые тикеты сотрудника
       </h2>
@@ -310,7 +310,7 @@ function EngineerTickets({
       ) : tickets.data.length === 0 ? (
         <EmptyState title="Нерешённых тикетов нет">Переназначать нечего.</EmptyState>
       ) : (
-        <Card className="p-0">
+        <Card role="region" aria-label="Таблица тикетов пользователя" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
           <table className="w-full text-body-sm">
             <thead className="text-left text-fg-muted">
               <tr className="border-b border-border">
