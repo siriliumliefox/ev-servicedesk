@@ -14,7 +14,9 @@ import 'package:integration_test/integration_test.dart';
 import 'package:ev_servicedesk/data/api/token_store.dart';
 import 'package:ev_servicedesk/data/attachments.dart';
 import 'package:ev_servicedesk/data/models.dart';
+import 'package:ev_servicedesk/data/repository.dart';
 import 'package:ev_servicedesk/main.dart';
+import 'package:ev_servicedesk/screens/support/attachment_tray.dart';
 import 'package:ev_servicedesk/screens/support/decision_tree_screen.dart';
 import 'package:ev_servicedesk/screens/support/support_screen.dart';
 import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
@@ -41,6 +43,15 @@ class _JpegSource implements AttachmentSource {
     return LocalAttachment(path: file.path, fileType: AttachmentType.photo, sizeBytes: bytes.length);
   }
 }
+
+// В CI выводим только тип или безопасный код, без ответа сервера, URL и пользовательских данных.
+String _errorKind(Object? error) => switch (error) {
+      ApiException(:final code) when RegExp(r'^[A-Z][A-Z0-9_]{0,40}$').hasMatch(code) => code,
+      ApiException() => 'ApiException',
+      OfflineException() => 'OfflineException',
+      null => 'нет причины',
+      _ => error.runtimeType.toString(),
+    };
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -93,7 +104,11 @@ void main() {
     final treeError = find.descendant(of: tree, matching: find.byType(ErrorState));
     try {
       final result = await waitForAny(tester, [no, emptyTree, treeError]);
-      expect(result, no, reason: 'Первый шаг дерева: вместо ответа показано пустое состояние или ошибка загрузки');
+      if (result == treeError) {
+        final error = tester.widget<ErrorState>(treeError).error;
+        throw TestFailure('Ошибка загрузки дерева диагностики: ${_errorKind(error)}');
+      }
+      expect(result, no, reason: 'Вместо первого ответа показано пустое дерево');
     } on TestFailure {
       final opened = tree.evaluate().isNotEmpty;
       final loading = find.descendant(of: tree, matching: find.byType(CircularProgressIndicator)).evaluate().isNotEmpty;
@@ -120,7 +135,11 @@ void main() {
     final uploadError = find.descendant(of: form, matching: find.text('Не загрузилось — повторить'));
     try {
       final result = await waitForAny(tester, [uploaded, uploadError]);
-      expect(result, uploaded, reason: 'Файл выбран, но интерфейс сообщил об ошибке загрузки');
+      if (result == uploadError) {
+        final tray = tester.widget<AttachmentTray>(find.descendant(of: form, matching: find.byType(AttachmentTray)));
+        final failed = tray.uploads.items.firstWhere((item) => item.status == UploadStatus.failed);
+        throw TestFailure('Ошибка загрузки фото: ${_errorKind(failed.error)}');
+      }
     } on TestFailure {
       if (uploadError.evaluate().isNotEmpty) rethrow;
       final queued = find.descendant(of: form, matching: find.byKey(const Key('attachment-0'))).evaluate().isNotEmpty;
