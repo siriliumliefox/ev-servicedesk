@@ -113,14 +113,36 @@ class AttachmentUploads extends ChangeNotifier {
 
 /// Кнопка «Прикрепить»: меню камера/галерея × фото/видео.
 class AttachButton extends StatelessWidget {
-  const AttachButton({super.key, required this.uploads, this.compact = false});
+  const AttachButton({
+    super.key,
+    required this.uploads,
+    this.compact = false,
+    this.canEdit,
+    this.onPickingChanged,
+    this.picking = false,
+  });
 
   final AttachmentUploads uploads;
 
   /// В строке чата — иконка; в форме — кнопка с подписью.
   final bool compact;
+  final bool Function()? canEdit;
+  final ValueChanged<bool>? onPickingChanged;
+  final bool picking;
+
+  bool get _enabled => canEdit?.call() ?? true;
 
   Future<void> _choose(BuildContext context) async {
+    if (!_enabled || picking) return;
+    onPickingChanged?.call(true);
+    try {
+      await _pick(context);
+    } finally {
+      onPickingChanged?.call(false);
+    }
+  }
+
+  Future<void> _pick(BuildContext context) async {
     final choice = await showModalBottomSheet<(AttachmentType, bool)>(
       context: context,
       builder: (context) => SafeArea(
@@ -143,12 +165,12 @@ class AttachButton extends StatelessWidget {
         ),
       ),
     );
-    if (choice == null || !context.mounted) return;
+    if (choice == null || !context.mounted || !_enabled) return;
     final LocalAttachment? file;
     try {
       file = await AppScope.read(context).attachmentSource.pick(choice.$1, camera: choice.$2);
     } on Exception catch (error) {
-      if (!context.mounted) return;
+      if (!context.mounted || !_enabled) return;
       final code = error is PlatformException ? error.code : null;
       final message = switch (code) {
         'camera_access_denied' => 'Разрешите доступ к камере в настройках приложения',
@@ -161,25 +183,25 @@ class AttachButton extends StatelessWidget {
       showErrorSnack(context, message);
       return;
     }
-    if (file == null || !context.mounted) return;
+    if (file == null || !context.mounted || !_enabled) return;
     final problem = uploads.add(file);
     if (problem != null) showErrorSnack(context, problem);
   }
 
   @override
   Widget build(BuildContext context) {
-    final full = uploads.items.length >= maxAttachments;
+    final disabled = !_enabled || picking || uploads.items.length >= maxAttachments;
     if (compact) {
       return IconButton(
         key: const Key('attach'),
         tooltip: 'Прикрепить фото или видео',
         icon: const Icon(Icons.attach_file),
-        onPressed: full ? null : () => _choose(context),
+        onPressed: disabled ? null : () => _choose(context),
       );
     }
     return OutlinedButton.icon(
       key: const Key('attach'),
-      onPressed: full ? null : () => _choose(context),
+      onPressed: disabled ? null : () => _choose(context),
       icon: const Icon(Icons.add_a_photo_outlined),
       label: const Text('Фото или видео'),
     );
@@ -188,9 +210,11 @@ class AttachButton extends StatelessWidget {
 
 /// Выбранные файлы: прогресс загрузки, ошибка с «Повторить», удаление.
 class AttachmentTray extends StatelessWidget {
-  const AttachmentTray({super.key, required this.uploads});
+  const AttachmentTray({super.key, required this.uploads, this.enabled = true});
 
   final AttachmentUploads uploads;
+
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -219,8 +243,8 @@ class AttachmentTray extends StatelessWidget {
                 UploadStatus.failed => '${_label(a, i)}: не загрузилось, нажмите, чтобы повторить',
               },
             ),
-            onPressed: a.status == UploadStatus.failed ? () => uploads.retry(a) : null,
-            onDeleted: () => uploads.remove(a),
+            onPressed: enabled && a.status == UploadStatus.failed ? () => uploads.retry(a) : null,
+            onDeleted: enabled ? () => uploads.remove(a) : null,
             deleteButtonTooltipMessage: 'Убрать',
           ),
       ],
