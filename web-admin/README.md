@@ -30,3 +30,14 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Проверка адаптивности на фикстурах
+
+Из корня репозитория после `npm ci`:
+
+```bash
+npx playwright install chromium
+(cd web-admin && npx playwright test -c playwright.fixtures.config.ts)
+```
+
+Тест открывает дашборд, меняет период и переходит по разделам с клавиатуры на ширинах 320, 390, 768 и 1920 px. Backend не требуется.

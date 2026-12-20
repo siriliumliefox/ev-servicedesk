@@ -49,7 +49,8 @@ describe('навигация и тема', () => {
     const nav = screen.getByRole('navigation', { name: 'Разделы админ-панели' })
     expect(within(nav).getByRole('link', { name: 'Дашборд' })).toHaveAttribute('aria-current', 'page')
     await click(within(nav).getByRole('link', { name: 'Регламенты ТО' }))
-    expect(await screen.findByRole('heading', { name: 'Админ-панель · Регламенты ТО' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Админ-панель · Регламенты ТО' })).toHaveFocus()
+    expect(within(nav).getByRole('link', { name: 'Регламенты ТО' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('пункты меню — с пояснением (U-08); имя ссылки — название раздела, пояснение — описание', async () => {

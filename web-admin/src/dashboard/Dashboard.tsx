@@ -51,9 +51,9 @@ export function Dashboard() {
   )
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div role="group" aria-label="Период" className="flex items-center gap-2 pb-1">
+        <div role="group" aria-label="Период" className="flex min-w-0 flex-wrap items-center gap-2 pb-1">
           <span className="text-label text-fg-muted">Период</span>
           {PERIODS.map((p) => (
             <Chip key={p} selected={period === p} onClick={() => setPeriod(p)}>
@@ -65,7 +65,7 @@ export function Dashboard() {
           </Chip>
         </div>
         {period === 'custom' && (
-          <div className="flex items-end gap-2">
+          <div className="flex min-w-0 flex-wrap items-end gap-2">
             <TextField
               label="С"
               type="date"
@@ -134,7 +134,7 @@ function DashboardBody({
         <h2 id="kpi-title" className="text-h3">
           Тикеты
         </h2>
-        <div className="grid grid-cols-3 gap-4 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
           <Kpi label="Создано" value={formatInt(resolution.tickets_created)} />
           <Kpi label="Решено" value={formatInt(resolution.tickets_resolved)} />
           <Kpi
@@ -148,7 +148,7 @@ function DashboardBody({
         </div>
       </section>
 
-      <section aria-labelledby="models-title" className="grid gap-3">
+      <section aria-labelledby="models-title" className="grid min-w-0 gap-3">
         <div className="grid gap-1">
           <h2 id="models-title" className="text-h3">
             Модели по числу тикетов
@@ -169,7 +169,7 @@ function DashboardBody({
         <h2 id="conversion-title" className="text-h3">
           Конверсия в ТО
         </h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Funnel
             title="Обращение → работа ТО"
             rate={conversion.ticket_to_maintenance_rate}
@@ -218,7 +218,7 @@ function ProblemModels({ items }: { items: ProblemModelStats[] }) {
   const per10 = (m: ProblemModelStats) => (m.vehicles_total ? (m.tickets_total / m.vehicles_total) * 10 : 0)
   const max = Math.max(...items.map(per10), 1)
   return (
-    <Card className="overflow-x-auto p-0">
+    <Card role="region" aria-label="Таблица моделей по числу тикетов" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
       <table className="w-full text-body-sm">
         <thead className="text-left text-fg-muted">
           <tr className="border-b border-border">
@@ -273,7 +273,7 @@ function Funnel({ title, rate, steps }: { title: string; rate: number | null | u
       <ol className="grid gap-2">
         {steps.map(([label, value]) => (
           <li key={label} className="grid gap-1">
-            <span className="flex justify-between text-body-sm">
+            <span className="flex justify-between gap-2 text-body-sm">
               <span>{label}</span>
               <span className="tabular-nums">{formatInt(value)}</span>
             </span>
