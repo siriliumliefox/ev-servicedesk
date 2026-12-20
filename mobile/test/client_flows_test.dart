@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,9 +75,13 @@ class _ControlledLive implements TicketLive {
 
 class _Source implements AttachmentSource {
   LocalAttachment? next;
+  Exception? failure;
 
   @override
-  Future<LocalAttachment?> pick(AttachmentType type, {required bool camera}) async => next;
+  Future<LocalAttachment?> pick(AttachmentType type, {required bool camera}) async {
+    if (failure case final error?) throw error;
+    return next;
+  }
 }
 
 class _Channel implements PushChannel {
@@ -202,6 +207,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Обращение №'), findsWidgets);
       expect(find.text('Фото'), findsOneWidget, reason: 'вложение в первом сообщении');
+    });
+
+    for (final (option, failure, message) in [
+      ('attach-photo-camera', PlatformException(code: 'camera_access_denied'),
+        'Разрешите доступ к камере в настройках приложения'),
+      ('attach-photo-gallery', PlatformException(code: 'photo_access_denied'),
+        'Разрешите доступ к фото в настройках приложения'),
+      ('attach-photo-camera', PlatformException(code: 'camera_access_restricted'),
+        'Доступ к камере ограничен. Попробуйте выбрать файл из галереи'),
+      ('attach-photo-gallery', PlatformException(code: 'photo_access_restricted'),
+        'Доступ к галерее ограничен. Попробуйте снять фото или видео'),
+      ('attach-photo-camera', PlatformException(code: 'no_available_camera'),
+        'Камера недоступна. Выберите файл из галереи'),
+      ('attach-photo-gallery', PlatformException(code: 'no_activity'),
+        'Не удалось выбрать файл. Попробуйте ещё раз'),
+      ('attach-photo-gallery', Exception('file is unavailable'),
+        'Не удалось выбрать файл. Попробуйте ещё раз'),
+    ]) {
+      testWidgets('выбор вложения: $option / ${failure is PlatformException ? failure.code : 'файл недоступен'}',
+          (tester) async {
+        final source = _Source()..failure = failure;
+        await _pump(tester, _Repo(), source: source);
+        await _openChat(tester, 1042);
+        await _attach(tester, option);
+        expect(find.text(message), findsOneWidget);
+        expect(find.byKey(const Key('attachment-0')), findsNothing);
+      });
+    }
+
+    testWidgets('отмена выбора не показывает ошибку и не мешает снова выбрать фото', (tester) async {
+      final source = _Source();
+      await _pump(tester, _Repo(), source: source);
+      await _openChat(tester, 1042);
+      await _attach(tester, 'attach-photo-gallery');
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const Key('attachment-0')), findsNothing);
+
+      source.next = _photo;
+      await _attach(tester, 'attach-photo-gallery');
+      expect(find.byKey(const Key('attachment-0')), findsOneWidget);
     });
 
     testWidgets('большое видео не прикрепляется — понятная причина', (tester) async {

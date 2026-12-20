@@ -2,6 +2,7 @@
 // сразу после выбора — по одному, с прогрессом и повтором; «Отправить» — когда загружены все.
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -144,9 +145,18 @@ class AttachButton extends StatelessWidget {
     final LocalAttachment? file;
     try {
       file = await AppScope.read(context).attachmentSource.pick(choice.$1, camera: choice.$2);
-    } on Exception {
-      // Нет доступа к камере/галерее (запрещён в настройках) — системный диалог уже показан.
-      if (context.mounted) showErrorSnack(context, 'Нет доступа к камере или фото — разрешите в настройках');
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      final code = error is PlatformException ? error.code : null;
+      final message = switch (code) {
+        'camera_access_denied' => 'Разрешите доступ к камере в настройках приложения',
+        'photo_access_denied' => 'Разрешите доступ к фото в настройках приложения',
+        'camera_access_restricted' => 'Доступ к камере ограничен. Попробуйте выбрать файл из галереи',
+        'photo_access_restricted' => 'Доступ к галерее ограничен. Попробуйте снять фото или видео',
+        'no_available_camera' => 'Камера недоступна. Выберите файл из галереи',
+        _ => 'Не удалось выбрать файл. Попробуйте ещё раз',
+      };
+      showErrorSnack(context, message);
       return;
     }
     if (file == null || !context.mounted) return;
