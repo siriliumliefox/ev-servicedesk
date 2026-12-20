@@ -2,7 +2,7 @@
 // push (глава 20). Без внешних пакетов: ChangeNotifier + InheritedNotifier (AppScope).
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/api/error_text.dart';
 import '../data/attachments.dart';

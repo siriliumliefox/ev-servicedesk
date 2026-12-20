@@ -1,5 +1,5 @@
 // Каркас после входа: четыре раздела нижней навигации (ТЗ раздел 9), состояние вкладок сохраняется.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
 import '../ui/bottom_nav.dart';

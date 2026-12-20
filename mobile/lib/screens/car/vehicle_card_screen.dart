@@ -1,5 +1,5 @@
 // Карточка авто (глава 18): модель, VIN, прошивка, пробег (только вверх) и история ТО постранично.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

@@ -2,7 +2,7 @@
 // симуляторе против стека backend. У каждого авто метка каждой зоны и строка списка совпадают со статусом из API,
 // зона нажимается и открывает карточку агрегата с тем же статусом. Таблицу против API сверяет seed и test_api_e2e.
 // Запуск: mobile/scripts/e2e_ui.sh [симулятор] — seed + --dart-define API_BASE_URL, E2E_SCHEME_PHONE, E2E_CODE.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

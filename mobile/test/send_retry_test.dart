@@ -3,7 +3,7 @@
 // того же черновика уходит с тем же ключом client_request_id, и сервер отвечает уже записанным.
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ev_servicedesk/data/models.dart';

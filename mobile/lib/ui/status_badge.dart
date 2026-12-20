@@ -1,7 +1,7 @@
 // Бейдж статуса агрегата «светофор» (Глава 5 — алгоритм, Глава 6 — дизайн-система).
 // Статус передаётся цветом, формой иконки и подписью (ТЗ раздел 6: «не только цветом»).
 // Подписи совпадают с web-shared/src/StatusBadge.tsx и глоссарием.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 

@@ -1,6 +1,6 @@
 // Справка на экране (глава 9): что прикрепится к обращению, что будет дальше после отправки заявки.
 // Подпись + иконка «информация» на приглушённой подложке — тот же вид, что в форме обращения (глава 7).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 

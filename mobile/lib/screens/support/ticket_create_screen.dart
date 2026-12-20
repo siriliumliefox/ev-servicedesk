@@ -3,7 +3,7 @@
 // Запись на замену/ТО из карточки агрегата — та же форма (глава 9): пожелание по времени уходит в description,
 // дату и время предлагает инженер в чате (полей визита в контракте API v1 нет).
 // Фото/видео — загрузка сразу после выбора (presign → S3, ADR 0024 п. 9); «Отправить» ждёт, пока загрузятся все.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

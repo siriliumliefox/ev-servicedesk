@@ -2,7 +2,7 @@
 // сразу после выбора — по одному, с прогрессом и повтором; «Отправить» — когда загружены все.
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/attachments.dart';

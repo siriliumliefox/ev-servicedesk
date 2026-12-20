@@ -3,7 +3,7 @@
 // Запуск: mobile/scripts/e2e_ui.sh (поднимает стек и передаёт API_BASE_URL, E2E_PHONE, E2E_CODE через --dart-define).
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

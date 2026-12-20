@@ -1,6 +1,6 @@
 // Добавление авто по VIN (POST /vehicles): модель определяет VIN-декодер; если не смог —
 // 422 VIN_DECODE_FAILED и выбор модели из списка (GET /vehicle-models); 409 — VIN привязан к другому аккаунту.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app_state.dart';

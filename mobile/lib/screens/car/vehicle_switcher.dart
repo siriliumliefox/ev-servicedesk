@@ -1,6 +1,6 @@
 // Переключатель авто в шапке (шторка «Мои автомобили»): «Авто» и «Обучение» (U-06, глава 9).
 // Выбор меняет выбранное авто всего приложения (AppState.selectVehicle).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

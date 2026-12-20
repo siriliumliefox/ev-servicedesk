@@ -1,6 +1,6 @@
 // СГЕНЕРИРОВАНО scripts/design_tokens.mts из design/tokens.json — не редактировать.
 // Обновление: npm run tokens. Глава 6, ADR 0010.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Семантические цвета темы (design/tokens.json → theme.*).
 @immutable

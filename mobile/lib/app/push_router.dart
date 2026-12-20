@@ -3,7 +3,7 @@
 // уведомлением. Push, нажатый до входа (запуск закрытого приложения, проверка сессии), откроется после входа.
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../push/push_channel.dart';
 import '../screens/news/notification_feed.dart';

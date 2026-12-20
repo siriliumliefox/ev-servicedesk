@@ -1,6 +1,6 @@
 // Панель «Демо» прототипа (глава 7): переключение сценариев для ревью — нет сети,
 // набор авто на аккаунте, тема, выход к онбордингу. Только для PrototypeRepository.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
 import '../data/prototype_repository.dart';

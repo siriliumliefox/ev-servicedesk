@@ -1,6 +1,6 @@
 // «Поддержка»: вкладки «Неполадки» (деревья решений) и «Обращения» (тикеты/чат) + «Новое обращение».
 // Правило 3-х кликов: форма тикета — 2 тапа («Поддержка» → «Новое обращение»).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

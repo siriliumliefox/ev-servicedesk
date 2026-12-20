@@ -1,6 +1,6 @@
 // Замечания прогона главы 22 к мобильному клиенту: M1 — номер с кодом страны в поле с префиксом «+375»,
 // M2 — «потянуть для обновления» на пустых экранах, M3 — лента уведомлений перечитывается, когда снова видна.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ev_servicedesk/data/models.dart';

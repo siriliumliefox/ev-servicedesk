@@ -1,7 +1,7 @@
 // Точка входа отладочного экрана push (Глава 15, ADR 0019 п. 18) — вне навигации приложения.
 //   flutter run -t lib/main_push_debug.dart --dart-define-from-file=push_e2e.local.json
 // Файл конфигурации создаёт scripts/push_e2e.py setup (docs/NOTIFICATIONS_E2E.md).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'push/firebase_push_channel.dart';
 import 'push/push_debug.dart';

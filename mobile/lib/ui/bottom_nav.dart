@@ -2,7 +2,7 @@
 // «Авто» / «Обучение» / «Поддержка» / «Новости». Неполадки и тикеты — в «Поддержке», новости и акции — в «Новостях»
 // (счётчик непрочитанных на пункте); все уведомления — в центре уведомлений за колокольчиком в шапке (ADR 0024 п. 6).
 // Высота — size.bottom-nav (64), каждый пункт ≥ 44×44 (тест test/design_system_test.dart).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 enum EvSection {
   car('Авто', Icons.directions_car_outlined, Icons.directions_car),

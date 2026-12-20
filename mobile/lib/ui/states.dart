@@ -1,5 +1,5 @@
 // Пустые состояния, ошибки и загрузка (глава 7): единый вид для всех экранов.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/repository.dart';
 import '../theme/app_theme.dart';

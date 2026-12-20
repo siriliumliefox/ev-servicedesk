@@ -1,7 +1,7 @@
 // Лента уведомлений (GET /notifications) для центра уведомлений и вкладки «Новости» (ADR 0024 п. 6): фильтр по типу
 // на клиенте (в контракте его нет), непрочитанные — точкой и жирным, открытие отмечает прочитанным
 // (PATCH /notifications/{id}/read). Тикетов в ленте нет — их видно в переписке (ADR 0019 п. 13).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';

@@ -1,5 +1,5 @@
 // Профиль (глава 18, ADR 0022 п. 11): телефон, выход с устройства, отзыв согласия на обработку ПД (99-З, ст. 10).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/repository.dart';

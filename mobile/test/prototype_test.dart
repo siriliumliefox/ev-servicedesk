@@ -3,7 +3,7 @@
 // Глава 9 (Issue #43): правки по итогам юзабилити-теста, раунд 1 — группа в конце файла.
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
