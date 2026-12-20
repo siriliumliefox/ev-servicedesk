@@ -15,7 +15,10 @@ import 'package:ev_servicedesk/data/api/token_store.dart';
 import 'package:ev_servicedesk/data/attachments.dart';
 import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/main.dart';
+import 'package:ev_servicedesk/screens/support/decision_tree_screen.dart';
+import 'package:ev_servicedesk/screens/support/support_screen.dart';
 import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
+import 'package:ev_servicedesk/ui/states.dart';
 
 import 'support.dart';
 
@@ -24,8 +27,11 @@ const _code = String.fromEnvironment('E2E_CODE');
 
 /// Системный выбор фото автотест нажать не может (ADR 0024 п. 9): «галерея» отдаёт настоящий JPEG.
 class _JpegSource implements AttachmentSource {
+  var opens = 0;
+
   @override
   Future<LocalAttachment?> pick(AttachmentType type, {required bool camera}) async {
+    opens++;
     final bytes = base64Decode(
       '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////'
       '////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
@@ -44,7 +50,8 @@ void main() {
     expect(apiBaseUrl, isNotEmpty, reason: 'нужен --dart-define=API_BASE_URL');
     expect(_phone, startsWith('+375'), reason: 'нужен --dart-define=E2E_SUPPORT_PHONE');
     await (await SecureTokenStore.open()).clear();
-    await tester.pumpWidget(EvServiceDeskApp(repository: await createRepository(), attachmentSource: _JpegSource()));
+    final attachmentSource = _JpegSource();
+    await tester.pumpWidget(EvServiceDeskApp(repository: await createRepository(), attachmentSource: attachmentSource));
 
     // Вход новым клиентом и авто по VIN.
     await waitFor(tester, find.text('Получить код'));
@@ -73,10 +80,28 @@ void main() {
 
     // «Поддержка» → дерево решений → эскалация.
     await tapLikeUser(tester, find.descendant(of: find.byType(NavigationBar), matching: find.text('Поддержка')));
-    await waitFor(tester, find.text('Навигация не строит маршрут'));
-    await tapLikeUser(tester, find.text('Навигация не строит маршрут'));
-    await waitFor(tester, find.text('Нет'));
-    await tapLikeUser(tester, find.text('Нет'));
+    final support = find.byType(SupportScreen);
+    final article = find.ancestor(
+      of: find.descendant(of: support, matching: find.text('Навигация не строит маршрут')),
+      matching: find.byType(InkWell),
+    );
+    await waitFor(tester, article);
+    await tapLikeUser(tester, article);
+    final tree = find.byType(DecisionTreeScreen);
+    final no = find.descendant(of: tree, matching: find.text('Нет'));
+    final emptyTree = find.descendant(of: tree, matching: find.text('Сценарий пока не заполнен'));
+    final treeError = find.descendant(of: tree, matching: find.byType(ErrorState));
+    try {
+      final result = await waitForAny(tester, [no, emptyTree, treeError]);
+      expect(result, no, reason: 'Первый шаг дерева: вместо ответа показано пустое состояние или ошибка загрузки');
+    } on TestFailure {
+      final opened = tree.evaluate().isNotEmpty;
+      final loading = find.descendant(of: tree, matching: find.byType(CircularProgressIndicator)).evaluate().isNotEmpty;
+      final state = !opened ? 'экран не открылся' : loading ? 'дерево ещё загружается' : 'первый ответ не появился';
+      if (emptyTree.evaluate().isNotEmpty || treeError.evaluate().isNotEmpty) rethrow;
+      throw TestFailure('Переход из карточки диагностики: $state');
+    }
+    await tapLikeUser(tester, no);
     await waitFor(tester, find.text('Нет, не строится'));
     await tapLikeUser(tester, find.text('Нет, не строится'));
     await waitFor(tester, find.byKey(const Key('escalate')));
@@ -88,9 +113,19 @@ void main() {
     final form = find.byType(TicketCreateScreen);
     await revealIn(tester, form, find.byKey(const Key('attach')));
     await tapLikeUser(tester, find.byKey(const Key('attach')));
-    await waitFor(tester, find.byKey(const Key('attach-photo-gallery')));
-    await tester.tap(find.byKey(const Key('attach-photo-gallery')));
-    await waitFor(tester, find.bySemanticsLabel(RegExp('Фото 1.*загружено')));
+    final gallery = find.byKey(const Key('attach-photo-gallery'));
+    await waitFor(tester, gallery);
+    await tapLikeUser(tester, gallery);
+    final uploaded = find.descendant(of: form, matching: find.bySemanticsLabel(RegExp('Фото 1.*загружено')));
+    final uploadError = find.descendant(of: form, matching: find.text('Не загрузилось — повторить'));
+    try {
+      final result = await waitForAny(tester, [uploaded, uploadError]);
+      expect(result, uploaded, reason: 'Файл выбран, но интерфейс сообщил об ошибке загрузки');
+    } on TestFailure {
+      if (uploadError.evaluate().isNotEmpty) rethrow;
+      final queued = find.descendant(of: form, matching: find.byKey(const Key('attachment-0'))).evaluate().isNotEmpty;
+      throw TestFailure('Фото не загрузилось: выбор вызван ${attachmentSource.opens} раз, файл в очереди: $queued');
+    }
     await revealIn(tester, form, find.byKey(const Key('submit-ticket')));
     await tapLikeUser(tester, find.byKey(const Key('submit-ticket')));
 
