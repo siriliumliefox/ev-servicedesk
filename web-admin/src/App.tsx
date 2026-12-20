@@ -1,7 +1,7 @@
 // Админ-панель (Глава 8 — прототип, ADR 0012; глава 22 — реальный API, ADR 0026): конструктор регламентов
 // ТО, конструктор статей базы знаний, публикации, пользователи и роли, дашборд аналитики (ТЗ 4.4,
 // раздел 9). Раздел — в адресе: `#/regulations`, карточка пользователя — `#/users/7`.
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   DemoPanel,
@@ -64,6 +64,13 @@ export default function App({
   )
 
   const section = SECTIONS.slice(1).find((s) => path.startsWith(s.path)) ?? SECTIONS[0]
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousSection = useRef(section.path)
+  useEffect(() => {
+    if (previousSection.current !== section.path) heading.current?.focus()
+    previousSection.current = section.path
+  }, [section.path])
+
   const article = /^\/articles\/(new|\d+)$/.exec(path)?.[1]
   const userId = /^\/users\/(\d+)$/.exec(path)?.[1]
   // Итог «Сохранить и опубликовать» новой статьи — для редактора по её адресу; на другом адресе сбрасывается.
@@ -72,9 +79,9 @@ export default function App({
   if (flash && article !== flash.id) setFlash(null)
 
   return (
-    <div className="grid min-h-screen grid-cols-[15rem_minmax(0,1fr)] bg-canvas text-fg">
-      <nav aria-label="Разделы админ-панели" className="flex flex-col gap-1 border-r border-border bg-surface p-4">
-        <p className="flex items-center gap-2 px-3 pb-4 text-h3">
+    <div className="grid min-h-screen grid-cols-[minmax(0,1fr)] content-start bg-canvas text-fg lg:grid-cols-[15rem_minmax(0,1fr)] lg:content-stretch">
+      <nav aria-label="Разделы админ-панели" className="grid grid-cols-2 gap-1 border-b border-border bg-surface p-3 md:grid-cols-5 lg:flex lg:flex-col lg:border-r lg:border-b-0 lg:p-4">
+        <p className="col-span-full flex items-center gap-2 px-3 pb-2 text-h3 lg:pb-4">
           <span aria-hidden="true" className="size-3 rounded-full bg-primary" />
           EV-ServiceDesk
         </p>
@@ -86,14 +93,14 @@ export default function App({
             aria-current={s === section ? 'page' : undefined}
             aria-labelledby={`nav-${i}-label`}
             aria-describedby={`nav-${i}-hint`}
-            className={`grid rounded-md px-3 py-2 no-underline ${
+            className={`grid min-h-11 min-w-0 content-center rounded-md px-3 py-2 no-underline ${
               s === section ? 'bg-fg text-canvas' : 'text-fg hover:bg-surface-subtle'
             }`}
           >
             <span id={`nav-${i}-label`} className="text-label">
               {s.label}
             </span>
-            <span id={`nav-${i}-hint`} className={`text-caption ${s === section ? 'opacity-80' : 'text-fg-muted'}`}>
+            <span id={`nav-${i}-hint`} className={`sr-only text-caption lg:not-sr-only ${s === section ? 'opacity-80' : 'text-fg-muted'}`}>
               {s.hint}
             </span>
           </a>
@@ -101,9 +108,9 @@ export default function App({
       </nav>
 
       <div className="flex min-w-0 flex-col">
-        <header className="flex items-center justify-between gap-4 border-b border-border bg-surface px-8 py-3">
-          <h1 className="text-h2">Админ-панель · {section.label}</h1>
-          <div className="flex items-center gap-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-3 py-3 sm:px-5 lg:gap-4 lg:px-8">
+          <h1 ref={heading} tabIndex={-1} className="min-w-0 text-h2">Админ-панель · {section.label}</h1>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             {env && <span className="text-body-sm text-fg-muted">Администратор {env.me.phone ?? `#${env.me.id}`}</span>}
             {demo && <DemoPanel repo={demo} theme={theme} onToggleTheme={toggle} onChange={bump} />}
             <ThemeSelect value={preference} onChange={setPreference} />
@@ -116,7 +123,7 @@ export default function App({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-400 p-8">
+        <main className="mx-auto w-full min-w-0 max-w-400 p-3 sm:p-5 lg:p-8">
           {base.error ? (
             <ErrorState error={base.error} onRetry={base.reload} />
           ) : !env ? (
