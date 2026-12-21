@@ -87,11 +87,25 @@ class CarScreen extends StatelessWidget {
                   children: [
                     for (final (i, s) in _byUrgency(statuses).indexed) ...[
                       if (i > 0) const Divider(height: 1),
-                      ListTile(
-                        key: Key('row-${s.aggregateTypeCode}'),
-                        title: Text(s.aggregateTypeName),
-                        trailing: StatusBadge(status: s.status),
-                        onTap: () => showAggregateSheet(context, vehicle: vehicle, status: s),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stackStatus =
+                              constraints.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(16) > 20;
+                          final badge = StatusBadge(status: s.status);
+                          return ListTile(
+                            key: Key('row-${s.aggregateTypeCode}'),
+                            title: Text(s.aggregateTypeName),
+                            subtitle: stackStatus
+                                ? Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    heightFactor: 1,
+                                    child: badge,
+                                  )
+                                : null,
+                            trailing: stackStatus ? null : badge,
+                            onTap: () => showAggregateSheet(context, vehicle: vehicle, status: s),
+                          );
+                        },
                       ),
                     ],
                   ],
