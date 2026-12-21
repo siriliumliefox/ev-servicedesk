@@ -94,57 +94,127 @@ class _Troubleshooting extends StatelessWidget {
   }
 }
 
-class _Tickets extends StatelessWidget {
+enum _TicketFilter {
+  all('Все'),
+  active('Активные'),
+  resolved('Решённые');
+
+  const _TicketFilter(this.label);
+  final String label;
+
+  bool includes(Ticket ticket) => switch (this) {
+        all => true,
+        active => ticket.status != TicketStatus.resolved,
+        resolved => ticket.status == TicketStatus.resolved,
+      };
+}
+
+class _Tickets extends StatefulWidget {
   const _Tickets({required this.revision, required this.hasVehicle});
 
   final int revision;
   final bool hasVehicle;
 
   @override
+  State<_Tickets> createState() => _TicketsState();
+}
+
+class _TicketsState extends State<_Tickets> with AutomaticKeepAliveClientMixin<_Tickets> {
+  _TicketFilter _filter = _TicketFilter.all;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final app = AppScope.of(context);
     return AsyncView<List<Ticket>>(
-      reloadKey: revision,
+      reloadKey: widget.revision,
       load: app.repository.tickets,
-      isEmpty: (items) => items.isEmpty,
-      empty: EmptyState(
-        icon: Icons.forum_outlined,
-        title: 'Обращений пока нет',
-        message: hasVehicle
-            ? 'Если что-то не работает, начните с вкладки «Неполадки» или создайте обращение'
-            : 'Добавьте авто, чтобы создать обращение — мы прикрепим модель и версию прошивки',
-      ),
-      builder: (context, items, reload) => RefreshIndicator(
-        onRefresh: reload,
-        child: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(0, EvSpace.s2, 0, EvSpace.s16 + EvSpace.s8),
-          itemCount: items.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (context, i) {
-            final t = items[i];
-            return ListTile(
-              key: Key('ticket-${t.id}'),
-              title: Text('№${t.id} · ${t.category.label}'),
-              // Описание из дерева неполадок многострочное — ограничено, чтобы дата была видна всегда.
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+      builder: (context, items, reload) {
+        final filtered = items.where(_filter.includes).toList();
+        final active = items.where(_TicketFilter.active.includes).length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(EvSpace.s4, EvSpace.s2, EvSpace.s4, EvSpace.s2),
+              child: Wrap(
+                spacing: EvSpace.s2,
+                runSpacing: EvSpace.s1,
                 children: [
-                  Text(t.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  Text(formatDateTime(t.createdAt), key: Key('ticket-${t.id}-date')),
+                  for (final (filter, count) in [
+                    (_TicketFilter.all, items.length),
+                    (_TicketFilter.active, active),
+                    (_TicketFilter.resolved, items.length - active),
+                  ])
+                    ChoiceChip(
+                      key: Key('ticket-filter-${filter.name}'),
+                      label: Text('${filter.label} · $count'),
+                      selected: _filter == filter,
+                      onSelected: (_) {
+                        if (_filter != filter) setState(() => _filter = filter);
+                      },
+                    ),
                 ],
               ),
-              isThreeLine: true,
-              trailing: TicketStatusChip(status: t.status),
-              onTap: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TicketChatScreen(ticket: t)));
-                await reload();
-              },
-            );
-          },
-        ),
-      ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: reload,
+                child: ListView.separated(
+                  key: ValueKey(_filter),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(0, EvSpace.s2, 0, EvSpace.s16 + EvSpace.s8),
+                  itemCount: filtered.isEmpty ? 1 : filtered.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    if (filtered.isEmpty) return _empty();
+                    final t = filtered[i];
+                    return ListTile(
+                      key: Key('ticket-${t.id}'),
+                      title: Text('№${t.id} · ${t.category.label}'),
+                      // Описание из дерева неполадок многострочное — дата должна оставаться видимой.
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(t.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text(formatDateTime(t.createdAt), key: Key('ticket-${t.id}-date')),
+                          const SizedBox(height: EvSpace.s1),
+                          TicketStatusChip(status: t.status),
+                        ],
+                      ),
+                      isThreeLine: true,
+                      onTap: () async {
+                        await Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => TicketChatScreen(ticket: t)));
+                        if (mounted) await reload();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
+  }
+
+  Widget _empty() {
+    final (title, message) = switch (_filter) {
+      _TicketFilter.active => ('Активных обращений нет', 'Выберите «Все», чтобы увидеть историю.'),
+      _TicketFilter.resolved => ('Решённых обращений нет', 'Открытые обращения ищите под фильтром «Активные».'),
+      _TicketFilter.all => (
+          'Обращений пока нет',
+          widget.hasVehicle
+              ? 'Если что-то не работает, начните с вкладки «Неполадки» или создайте обращение'
+              : 'Добавьте авто, чтобы создать обращение — мы прикрепим модель и версию прошивки',
+        ),
+    };
+    return EmptyState(icon: Icons.forum_outlined, title: title, message: message);
   }
 }
 
