@@ -182,10 +182,11 @@ class _TicketsState extends State<_Tickets> with AutomaticKeepAliveClientMixin<_
                         children: [
                           Text(t.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
                           Text(formatDateTime(t.createdAt), key: Key('ticket-${t.id}-date')),
+                          const SizedBox(height: EvSpace.s1),
+                          TicketStatusChip(status: t.status),
                         ],
                       ),
                       isThreeLine: true,
-                      trailing: TicketStatusChip(status: t.status),
                       onTap: () async {
                         await Navigator.of(context)
                             .push(MaterialPageRoute<void>(builder: (_) => TicketChatScreen(ticket: t)));
