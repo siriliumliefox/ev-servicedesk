@@ -4,6 +4,8 @@ import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
 import 'package:ev_servicedesk/data/ticket_live.dart';
 import 'package:ev_servicedesk/main.dart';
+import 'package:ev_servicedesk/screens/support/ticket_chat_screen.dart';
+import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,8 +48,8 @@ class _ChatRepo extends PrototypeRepository {
 
 Finder get _list => find.byKey(const Key('chat-messages'));
 
-Future<_ChatRepo> _open(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(393, 852);
+Future<_ChatRepo> _open(WidgetTester tester, {String? notice}) async {
+  tester.view.physicalSize = Size(notice == null ? 393 : 320, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final repo = _ChatRepo();
@@ -57,7 +59,14 @@ Future<_ChatRepo> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Обращения'));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('ticket-1042')));
+  if (notice == null) {
+    await tester.tap(find.byKey(const Key('ticket-1042')));
+  } else {
+    final ticket = await repo.ticket(1042);
+    unawaited(Navigator.of(tester.element(find.byKey(const Key('ticket-1042')))).push(
+      MaterialPageRoute<void>(builder: (_) => TicketChatScreen(ticket: ticket, notice: notice)),
+    ));
+  }
   await tester.pumpAndSettle();
   return repo;
 }
@@ -104,7 +113,7 @@ void main() {
     for (final (status, prefix) in [
       (TicketStatus.newTicket, 'Обращение получено'),
       (TicketStatus.inProgress, 'Инженер работает'),
-      (TicketStatus.waitingVendor, 'Инженер ждёт ответа'),
+      (TicketStatus.waitingVendor, 'По обращению ждём обновления от поставщика'),
       (TicketStatus.resolved, 'Обращение решено'),
       (TicketStatus.inProgress, 'Инженер работает'),
     ]) {
@@ -126,6 +135,21 @@ void main() {
     final input = tester.widget<TextField>(find.byKey(const Key('message')));
     expect(input.focusNode!.hasFocus, isTrue);
     expect(input.controller!.text, isEmpty);
+  });
+
+  testWidgets('ссылка «Что дальше?» видна на узком экране вместе с пояснением о записи', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(tester, notice: bookingSentNotice);
+    final help = find.widgetWithText(TextButton, 'Что дальше?');
+    expect(help.hitTestable(), findsOneWidget);
+    expect(find.text(bookingSentNotice), findsOneWidget);
+    expect(find.text('Обращение №1042'), findsOneWidget);
+    expect(find.byKey(const Key('chat-status')), findsOneWidget);
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ticket-next-step-guidance')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
 }
