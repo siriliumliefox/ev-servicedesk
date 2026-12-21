@@ -53,6 +53,11 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   // Повтор неудачной отправки того же черновика — с тем же ключом: сервер не создаст дубль (#111).
   final _retryKey = RetryKey();
   final _scroll = ScrollController();
+  bool _hasNewer = false;
+  bool _scrollToEndPending = false;
+  int _scrollRequest = 0;
+
+  bool get _nearEnd => !_scroll.hasClients || _scroll.position.extentAfter <= EvSpace.s12;
   late final AttachmentUploads _uploads = AttachmentUploads(_app.repository)..addListener(_changed);
   bool _sending = false;
   int _draftRevision = 0;
@@ -99,6 +104,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         _messages.addEntries(messages.map((m) => MapEntry(m.id, m)));
         _loaded = true;
       });
+      _scrollToEnd();
       _watch(afterId: messages.fold(0, (id, m) => m.id > id ? m.id : id));
     } on Exception catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -137,8 +143,12 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     switch (e) {
       case LiveMessage(:final message):
         final isNew = !_messages.containsKey(message.id);
-        setState(() => _messages[message.id] = message);
-        if (isNew) _scrollToEnd();
+        final follow = _scrollToEndPending || _nearEnd;
+        setState(() {
+          _messages[message.id] = message;
+          if (isNew && !follow) _hasNewer = true;
+        });
+        if (isNew && follow) _scrollToEnd();
       case LiveTicket(:final ticket):
         setState(() => _ticket = ticket);
     }
@@ -156,11 +166,28 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     }
   }
 
-  void _scrollToEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) {
-          _scroll.animateTo(_scroll.position.maxScrollExtent, duration: EvDuration.normal, curve: Curves.easeOut);
+  void _scrollToEnd() {
+    if (_hasNewer) setState(() => _hasNewer = false);
+    _scrollToEndPending = true;
+    final request = ++_scrollRequest;
+    // The lazy list may revise its estimate after laying out the last bubbles.
+    void settle(int remaining) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || request != _scrollRequest) return;
+        if (_scroll.hasClients && _scroll.position.extentAfter > 0.5) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          if (remaining > 0) {
+            settle(remaining - 1);
+            WidgetsBinding.instance.ensureVisualUpdate();
+            return;
+          }
         }
+        _scrollToEndPending = false;
       });
+    }
+    settle(6);
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   Future<void> _send() async {
     if (_sending) return;
@@ -266,14 +293,40 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
             child: InfoNote(key: const Key('chat-notice'), text: widget.notice!),
           ),
         Expanded(
-          child: ListView.builder(
-            key: const Key('chat-messages'),
-            controller: _scroll,
-            padding: const EdgeInsets.all(EvSpace.s4),
-            itemCount: messages.length,
-            itemBuilder: (context, i) => _Bubble(key: Key('message-${messages[i].id}'), message: messages[i]),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.depth != 0) return false;
+              if (notification is ScrollStartNotification && notification.dragDetails != null) {
+                _scrollRequest++;
+                _scrollToEndPending = false;
+              }
+              if (notification is ScrollEndNotification && _hasNewer && _nearEnd) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && _hasNewer && _nearEnd) setState(() => _hasNewer = false);
+                });
+              }
+              return false;
+            },
+            child: ListView.builder(
+              key: const Key('chat-messages'),
+              controller: _scroll,
+              padding: const EdgeInsets.all(EvSpace.s4),
+              itemCount: messages.length,
+              itemBuilder: (context, i) => _Bubble(key: Key('message-${messages[i].id}'), message: messages[i]),
+            ),
           ),
         ),
+        if (_hasNewer)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: EvSpace.s4),
+              child: OutlinedButton(
+                onPressed: _scrollToEnd,
+                child: const Text('К последним сообщениям'),
+              ),
+            ),
+          ),
         if (resolved)
           Container(
             width: double.infinity,

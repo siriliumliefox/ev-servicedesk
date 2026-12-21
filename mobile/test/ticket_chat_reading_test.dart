@@ -1,0 +1,96 @@
+import 'dart:async';
+
+import 'package:ev_servicedesk/data/models.dart';
+import 'package:ev_servicedesk/data/prototype_repository.dart';
+import 'package:ev_servicedesk/data/ticket_live.dart';
+import 'package:ev_servicedesk/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+TicketMessage _message(int id) => TicketMessage(
+      id: id,
+      fromClient: false,
+      authorName: 'Инженер',
+      body: 'Сообщение $id',
+      createdAt: DateTime.utc(2026, 12, 21),
+      attachments: const [],
+    );
+
+class _Live implements TicketLive {
+  final controller = StreamController<TicketLiveEvent>.broadcast();
+  @override
+  final ValueNotifier<LiveState> state = ValueNotifier(LiveState.live);
+  @override
+  Stream<TicketLiveEvent> get events => controller.stream;
+  @override
+  void pause() {}
+  @override
+  void resume() {}
+  @override
+  Future<void> close() async {
+    await controller.close();
+    state.dispose();
+  }
+}
+
+class _ChatRepo extends PrototypeRepository {
+  _ChatRepo() : super(latency: Duration.zero);
+
+  final live = _Live();
+  @override
+  Future<List<TicketMessage>> messages(int ticketId, {int? afterId}) async =>
+      List.generate(40, (i) => _message(i + 1));
+  @override
+  TicketLive watchTicket(int ticketId, {required int afterId}) => live;
+}
+
+Finder get _list => find.byKey(const Key('chat-messages'));
+
+Future<_ChatRepo> _open(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(393, 852);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = _ChatRepo();
+  await tester.pumpWidget(EvServiceDeskApp(repository: repo, signedIn: true));
+  await tester.pumpAndSettle();
+  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Поддержка')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Обращения'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('ticket-1042')));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+ScrollPosition _position(WidgetTester tester) =>
+    tester.widget<ListView>(_list).controller!.position;
+
+void main() {
+  testWidgets('чат открывается на последнем сообщении', (tester) async {
+    await _open(tester);
+    final position = _position(tester);
+    expect(position.maxScrollExtent, greaterThan(0));
+    expect(position.extentAfter, lessThanOrEqualTo(1));
+    expect(find.text('Сообщение 40').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('новый ответ не сбивает чтение истории; кнопка возвращает вниз', (tester) async {
+    final repo = await _open(tester);
+    final position = _position(tester);
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    repo.live.controller.add(LiveMessage(_message(41)));
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+    final latest = find.widgetWithText(OutlinedButton, 'К последним сообщениям');
+    expect(latest, findsOneWidget);
+    await tester.tap(latest);
+    await tester.pumpAndSettle();
+    expect(position.extentAfter, lessThanOrEqualTo(1));
+    expect(latest, findsNothing);
+    repo.live.controller.add(LiveMessage(_message(42)));
+    await tester.pumpAndSettle();
+    expect(find.text('Сообщение 42').hitTestable(), findsOneWidget);
+    expect(position.extentAfter, lessThanOrEqualTo(1));
+  });
+}
