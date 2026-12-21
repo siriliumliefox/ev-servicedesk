@@ -93,4 +93,39 @@ void main() {
     expect(find.text('Сообщение 42').hitTestable(), findsOneWidget);
     expect(position.extentAfter, lessThanOrEqualTo(1));
   });
+  testWidgets('что дальше по обращению реагирует на статус и открывает поле ввода', (tester) async {
+    final repo = await _open(tester);
+    final ticket = await repo.ticket(1042);
+    final help = find.byKey(const Key('ticket-next-step'));
+    final guidance = find.byKey(const Key('ticket-next-step-guidance'));
+    final write = find.widgetWithText(TextButton, 'Написать в чат');
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+    for (final (status, prefix) in [
+      (TicketStatus.newTicket, 'Обращение получено'),
+      (TicketStatus.inProgress, 'Инженер работает'),
+      (TicketStatus.waitingVendor, 'Инженер ждёт ответа'),
+      (TicketStatus.resolved, 'Обращение решено'),
+      (TicketStatus.inProgress, 'Инженер работает'),
+    ]) {
+      repo.live.controller.add(LiveTicket(Ticket(
+        id: ticket.id,
+        vehicleId: ticket.vehicleId,
+        category: ticket.category,
+        status: status,
+        summary: ticket.summary,
+        createdAt: ticket.createdAt,
+      )));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(guidance).data, startsWith(prefix));
+      expect(write, status == TicketStatus.resolved ? findsNothing : findsOneWidget);
+    }
+    await tester.tap(write);
+    await tester.pumpAndSettle();
+    expect(guidance, findsNothing);
+    final input = tester.widget<TextField>(find.byKey(const Key('message')));
+    expect(input.focusNode!.hasFocus, isTrue);
+    expect(input.controller!.text, isEmpty);
+  });
+
 }
