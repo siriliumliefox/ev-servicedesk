@@ -1,6 +1,8 @@
+import 'package:ev_servicedesk/app/app_state.dart';
 import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
-import 'package:ev_servicedesk/main.dart';
+import 'package:ev_servicedesk/screens/support/support_screen.dart';
+import 'package:ev_servicedesk/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,9 +31,12 @@ Future<void> _openTickets(WidgetTester tester, List<Ticket> items) async {
   tester.view.physicalSize = const Size(320, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(EvServiceDeskApp(repository: _TicketsRepo(items), signedIn: true));
-  await tester.pumpAndSettle();
-  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Поддержка')));
+  final state = AppState(_TicketsRepo(items), signedIn: true);
+  addTearDown(state.dispose);
+  await tester.pumpWidget(AppScope(
+    state: state,
+    child: MaterialApp(theme: evTheme(Brightness.light), home: const SupportScreen()),
+  ));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Обращения'));
   await tester.pumpAndSettle();
