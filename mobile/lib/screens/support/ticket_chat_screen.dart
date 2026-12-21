@@ -50,6 +50,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   late final AppLifecycleListener _lifecycle;
 
   final _controller = TextEditingController();
+  final _composerFocus = FocusNode();
+  late final _nextStepStatus = ValueNotifier(_ticket.status);
   // Повтор неудачной отправки того же черновика — с тем же ключом: сервер не создаст дубль (#111).
   final _retryKey = RetryKey();
   final _scroll = ScrollController();
@@ -87,6 +89,8 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     unawaited(_live?.close());
     _uploads.dispose();
     _controller.dispose();
+    _composerFocus.dispose();
+    _nextStepStatus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -104,6 +108,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         _messages.addEntries(messages.map((m) => MapEntry(m.id, m)));
         _loaded = true;
       });
+      _nextStepStatus.value = detail.status;
       _scrollToEnd();
       _watch(afterId: messages.fold(0, (id, m) => m.id > id ? m.id : id));
     } on Exception catch (e) {
@@ -151,6 +156,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         if (isNew && follow) _scrollToEnd();
       case LiveTicket(:final ticket):
         setState(() => _ticket = ticket);
+        _nextStepStatus.value = ticket.status;
     }
   }
 
@@ -229,10 +235,66 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
     }
   }
 
+  Future<void> _showNextStep() async {
+    final write = await showDialog<bool>(
+      context: context,
+      builder: (context) => ValueListenableBuilder<TicketStatus>(
+        valueListenable: _nextStepStatus,
+        builder: (context, status, _) {
+          final guidance = switch (status) {
+            TicketStatus.newTicket =>
+              'Обращение получено. Когда инженер начнёт работу или задаст вопрос, обновление появится здесь.',
+            TicketStatus.inProgress =>
+              'Инженер работает над обращением. Ответ и возможные уточнения появятся в этом чате.',
+            TicketStatus.waitingVendor =>
+              'По обращению ждём обновления от поставщика. Новости и вопросы появятся в этом чате.',
+            TicketStatus.resolved =>
+              'Обращение решено. Если проблема вернулась, создайте новое обращение в разделе «Поддержка».',
+          };
+          return AlertDialog(
+            scrollable: true,
+            title: const Text('Что дальше?'),
+            content: Semantics(
+              liveRegion: true,
+              child: Text(guidance, key: const Key('ticket-next-step-guidance')),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть')),
+              if (status != TicketStatus.resolved)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Написать в чат'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && write == true && _ticket.status != TicketStatus.resolved) {
+      _composerFocus.requestFocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        bottom: _loaded
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(kMinInteractiveDimension),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: EvSpace.s2),
+                    child: TextButton(
+                      key: const Key('ticket-next-step'),
+                      onPressed: _showNextStep,
+                      child: const Text('Что дальше?'),
+                    ),
+                  ),
+                ),
+              )
+            : null,
         // Статус — под номером, а не в действиях справа: номер обращения виден целиком на узком экране;
         // если не помещается и так — ужимается, а не обрезается многоточием (глава 9).
         title: Column(
@@ -374,6 +436,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                           child: TextField(
                             key: const Key('message'),
                             controller: _controller,
+                            focusNode: _composerFocus,
                             onChanged: (_) => _draftRevision++,
                             minLines: 1,
                             maxLines: 4,
