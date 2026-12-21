@@ -29,15 +29,7 @@ jobs:
         run: flutter analyze
 
       - name: Test
-        run: |
-          set +e
-          flutter test --reporter expanded > /tmp/ets-ticket-widget-tests.log 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            grep -n -m 5 -A 6 -E 'EXCEPTION CAUGHT|The following .* was thrown' /tmp/ets-ticket-widget-tests.log
-          fi
-          tail -15 /tmp/ets-ticket-widget-tests.log
-          exit "$rc"
+        run: flutter test
 
   build-android:
     runs-on: ubuntu-latest
