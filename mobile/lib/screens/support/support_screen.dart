@@ -129,6 +129,7 @@ class _TicketsState extends State<_Tickets> with AutomaticKeepAliveClientMixin<_
   Widget build(BuildContext context) {
     super.build(context);
     final app = AppScope.of(context);
+    final cars = {for (final car in app.vehicles) car.id: car};
     return AsyncView<List<Ticket>>(
       reloadKey: widget.revision,
       load: app.repository.tickets,
@@ -172,6 +173,7 @@ class _TicketsState extends State<_Tickets> with AutomaticKeepAliveClientMixin<_
                   itemBuilder: (context, i) {
                     if (filtered.isEmpty) return _empty();
                     final t = filtered[i];
+                    final car = cars[t.vehicleId];
                     return ListTile(
                       key: Key('ticket-${t.id}'),
                       title: Text('№${t.id} · ${t.category.label}'),
@@ -181,6 +183,11 @@ class _TicketsState extends State<_Tickets> with AutomaticKeepAliveClientMixin<_
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(t.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          if (cars.length > 1)
+                            Text(
+                              car == null ? 'Авто недоступно' : '${car.vehicleModel.title} · ${car.vinMasked}',
+                              key: Key('ticket-${t.id}-vehicle'),
+                            ),
                           Text(formatDateTime(t.createdAt), key: Key('ticket-${t.id}-date')),
                           const SizedBox(height: EvSpace.s1),
                           TicketStatusChip(status: t.status),

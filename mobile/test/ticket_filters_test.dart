@@ -7,17 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _TicketsRepo extends PrototypeRepository {
-  _TicketsRepo(this.items) : super(latency: Duration.zero);
+  _TicketsRepo(this.items, this.cars) : super(latency: Duration.zero);
 
   final List<Ticket> items;
+  final List<Vehicle> cars;
+
+  @override
+  Future<List<Vehicle>> vehicles() async => cars;
+
+  @override
+  Future<List<NotificationItem>> notifications() async => const [];
 
   @override
   Future<List<Ticket>> tickets() async => items;
 }
 
-Ticket _ticket(int id, TicketStatus status) => Ticket(
+Ticket _ticket(int id, TicketStatus status, {int vehicleId = 101}) => Ticket(
       id: id,
-      vehicleId: 101,
+      vehicleId: vehicleId,
       category: TicketCategory.audio,
       status: status,
       summary: 'Описание $id',
@@ -27,12 +34,13 @@ Ticket _ticket(int id, TicketStatus status) => Ticket(
 Finder _filter(String id) => find.byKey(Key('ticket-filter-$id'));
 Finder _row(int id) => find.byKey(Key('ticket-$id'));
 
-Future<void> _openTickets(WidgetTester tester, List<Ticket> items) async {
+Future<void> _openTickets(WidgetTester tester, List<Ticket> items, {List<Vehicle> cars = const []}) async {
   tester.view.physicalSize = const Size(320, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final state = AppState(_TicketsRepo(items), signedIn: true);
+  final state = AppState(_TicketsRepo(items, cars), signedIn: true);
   addTearDown(state.dispose);
+  await state.refresh();
   await tester.pumpWidget(AppScope(
     state: state,
     child: MaterialApp(theme: evTheme(Brightness.light), home: const SupportScreen()),
@@ -93,4 +101,30 @@ void main() {
     await _select(tester, 'all');
     expect(_row(1042), findsOneWidget);
   });
+  testWidgets('обращения: модель и маска соответствуют авто заявки, а не выбранному авто', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const model = VehicleModel(id: 1, brand: 'Zeekr', model: '001');
+    const first = Vehicle(id: 101, vin: 'TESTVEHICLE0001234', mileage: 10, vehicleModel: model);
+    const second = Vehicle(id: 102, vin: 'TESTVEHICLE0009876', mileage: 20, vehicleModel: model);
+    await _openTickets(tester, [
+      _ticket(1042, TicketStatus.inProgress, vehicleId: second.id),
+      _ticket(10, TicketStatus.resolved, vehicleId: first.id),
+      _ticket(20, TicketStatus.newTicket, vehicleId: 999),
+    ], cars: const [first, second]);
+
+    Finder car(int id, String label) => find.descendant(of: _row(id), matching: find.text(label));
+    expect(car(1042, 'Zeekr 001 · •••• 9876'), findsOneWidget);
+    expect(car(10, 'Zeekr 001 · •••• 1234'), findsOneWidget);
+    expect(car(20, 'Авто недоступно'), findsOneWidget);
+    expect(find.textContaining(first.vin), findsNothing);
+    expect(find.textContaining(second.vin), findsNothing);
+    await _select(tester, 'active');
+    expect(_row(10), findsNothing);
+    await tester.tap(_row(1042));
+    await tester.pumpAndSettle();
+    expect(find.text('Обращение №1042'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
 }
