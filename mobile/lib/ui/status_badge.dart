@@ -52,7 +52,9 @@ class StatusBadge extends StatelessWidget {
         children: [
           Icon(status.icon, size: EvSize.iconMd, color: fg),
           const SizedBox(width: EvSpace.s2),
-          Text(status.label, style: EvTypeMobile.bodySm.copyWith(color: fg, fontWeight: FontWeight.w600)),
+          Flexible(
+            child: Text(status.label, style: EvTypeMobile.bodySm.copyWith(color: fg, fontWeight: FontWeight.w600)),
+          ),
         ],
       ),
     );
