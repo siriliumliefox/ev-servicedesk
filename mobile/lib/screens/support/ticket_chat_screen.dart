@@ -247,7 +247,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
             TicketStatus.inProgress =>
               'Инженер работает над обращением. Ответ и возможные уточнения появятся в этом чате.',
             TicketStatus.waitingVendor =>
-              'Инженер ждёт ответа от поставщика. Если появятся новости или вопросы, они будут в этом чате.',
+              'По обращению ждём обновления от поставщика. Новости и вопросы появятся в этом чате.',
             TicketStatus.resolved =>
               'Обращение решено. Если проблема вернулась, создайте новое обращение в разделе «Поддержка».',
           };
@@ -279,15 +279,22 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        actions: [
-          if (_loaded)
-            IconButton(
-              key: const Key('ticket-next-step'),
-              tooltip: 'Что дальше?',
-              icon: const Icon(Icons.help_outline),
-              onPressed: _showNextStep,
-            ),
-        ],
+        bottom: _loaded
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(kMinInteractiveDimension),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: EvSpace.s2),
+                    child: TextButton(
+                      key: const Key('ticket-next-step'),
+                      onPressed: _showNextStep,
+                      child: const Text('Что дальше?'),
+                    ),
+                  ),
+                ),
+              )
+            : null,
         // Статус — под номером, а не в действиях справа: номер обращения виден целиком на узком экране;
         // если не помещается и так — ужимается, а не обрезается многоточием (глава 9).
         title: Column(
