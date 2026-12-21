@@ -29,7 +29,17 @@ jobs:
         run: flutter analyze
 
       - name: Test
-        run: flutter test
+        run: |
+          set +e
+          flutter test --reporter expanded > /tmp/ets-ticket-widget-tests.log 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            grep -nE 'Expected:|Actual:|overflowed|EXCEPTION CAUGHT|test failed|The following .* was thrown' /tmp/ets-ticket-widget-tests.log | tail -15 | while IFS= read -r line; do
+              printf '::error::%s\n' "$line"
+            done
+          fi
+          tail -90 /tmp/ets-ticket-widget-tests.log
+          exit "$rc"
 
   build-android:
     runs-on: ubuntu-latest
