@@ -19,7 +19,7 @@ TicketMessage _message(int id) => TicketMessage(
 class _Live implements TicketLive {
   final controller = StreamController<TicketLiveEvent>.broadcast();
   @override
-  final state = ValueNotifier(LiveState.live);
+  final ValueNotifier<LiveState> state = ValueNotifier(LiveState.live);
   @override
   Stream<TicketLiveEvent> get events => controller.stream;
   @override
