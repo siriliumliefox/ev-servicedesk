@@ -99,7 +99,7 @@ void main() {
   });
   testWidgets('что дальше по обращению реагирует на статус и открывает поле ввода', (tester) async {
     final repo = await _open(tester);
-    final ticket = await repo.ticket(1042);
+    final ticket = (await tester.runAsync(() => repo.ticket(1042)))!;
     final help = find.byKey(const Key('ticket-next-step'));
     final guidance = find.byKey(const Key('ticket-next-step-guidance'));
     final write = find.widgetWithText(TextButton, 'Написать в чат');
@@ -141,7 +141,7 @@ void main() {
     final repo = _ChatRepo();
     final app = AppState(repo, signedIn: true);
     addTearDown(app.dispose);
-    final ticket = await repo.ticket(1042);
+    final ticket = (await tester.runAsync(() => repo.ticket(1042)))!;
     await tester.pumpWidget(AppScope(
       state: app,
       child: MaterialApp(
