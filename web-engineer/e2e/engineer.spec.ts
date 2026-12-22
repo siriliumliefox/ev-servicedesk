@@ -161,7 +161,8 @@ test('ссылка на тикет: на 320 px и широком экране �
       configurable: true,
       value: {
         writeText: async (value: string) => {
-          (window as Window & { copiedTicketLink?: string }).copiedTicketLink = value
+          const state = window as Window & { copiedTicketLinks?: string[] }
+          state.copiedTicketLinks = [...(state.copiedTicketLinks ?? []), value]
         },
       },
     })
@@ -184,11 +185,19 @@ test('ссылка на тикет: на 320 px и широком экране �
 
     await expect(copy).toBeInViewport({ ratio: 0.95 })
     await expect(close).toBeInViewport({ ratio: 0.95 })
-    await copy.click()
-    await expect.poll(() =>
-      page.evaluate(() => (window as Window & { copiedTicketLink?: string }).copiedTicketLink),
-    ).toBe(expected)
-    await expect(page.getByText('Ссылка на тикет скопирована')).toBeVisible()
+    // NoticeProvider сохраняет каждое уведомление 6 секунд, в том числе после смены hash.
+    // Дожидаемся исчезновения предыдущих и проверяем отдельно оба нажатия на каждом экране.
+    const notices = page.locator('[role="status"][aria-live="polite"]').getByText('Ссылка на тикет скопирована', { exact: true })
+    await expect(notices).toHaveCount(0)
+    await page.evaluate(() => { (window as Window & { copiedTicketLinks?: string[] }).copiedTicketLinks = [] })
+    for (const clicks of [1, 2]) {
+      await copy.click()
+      await expect.poll(() =>
+        page.evaluate(() => (window as Window & { copiedTicketLinks?: string[] }).copiedTicketLinks),
+      ).toEqual(Array(clicks).fill(expected))
+      await expect(notices).toHaveCount(clicks)
+      await expect(notices.nth(clicks - 1)).toBeVisible()
+    }
     await close.click()
     await expect(panel).toBeHidden()
   }
