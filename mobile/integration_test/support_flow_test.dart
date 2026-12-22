@@ -19,13 +19,31 @@ import 'package:ev_servicedesk/main.dart';
 import 'package:ev_servicedesk/screens/support/attachment_tray.dart';
 import 'package:ev_servicedesk/screens/support/decision_tree_screen.dart';
 import 'package:ev_servicedesk/screens/support/support_screen.dart';
+import 'package:ev_servicedesk/screens/support/ticket_chat_screen.dart';
 import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
+import 'package:ev_servicedesk/screens/support/ticket_media_screen.dart';
 import 'package:ev_servicedesk/ui/states.dart';
 
 import 'support.dart';
 
 const _phone = String.fromEnvironment('E2E_SUPPORT_PHONE');
 const _code = String.fromEnvironment('E2E_CODE');
+
+// Синтетические JPEG с разными размерами, чтобы проверить не только открытие экрана.
+const _ticketJpeg =
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a'
+  'HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIy'
+  'MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMABADASIA'
+  'AhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEB'
+  'AQAAAAAAAAAAAAAAAAAABQb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCDAVwd'
+  '/9k=';
+const _messageJpeg =
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a'
+  'HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIy'
+  'MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAPABcDASIA'
+  'AhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEB'
+  'AQEAAAAAAAAAAAAAAAAAAAYH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AjASb'
+  'QgAH/9k=';
 
 /// Системный выбор фото автотест нажать не может (ADR 0024 п. 9): «галерея» отдаёт настоящий JPEG.
 class _JpegSource implements AttachmentSource {
@@ -34,10 +52,7 @@ class _JpegSource implements AttachmentSource {
   @override
   Future<LocalAttachment?> pick(AttachmentType type, {required bool camera}) async {
     opens++;
-    final bytes = base64Decode(
-      '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////'
-      '////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
-    );
+    final bytes = base64Decode(opens == 1 ? _ticketJpeg : _messageJpeg);
     final file = File('${Directory.systemTemp.path}/e2e-${DateTime.now().microsecondsSinceEpoch}.jpg')
       ..writeAsBytesSync(bytes);
     return LocalAttachment(path: file.path, fileType: AttachmentType.photo, sizeBytes: bytes.length);
@@ -64,7 +79,8 @@ void main() {
     expect(_phone, startsWith('+375'), reason: 'нужен --dart-define=E2E_SUPPORT_PHONE');
     await (await SecureTokenStore.open()).clear();
     final attachmentSource = _JpegSource();
-    await tester.pumpWidget(EvServiceDeskApp(repository: await createRepository(), attachmentSource: attachmentSource));
+    final repository = await createRepository();
+    await tester.pumpWidget(EvServiceDeskApp(repository: repository, attachmentSource: attachmentSource));
 
     // Вход новым клиентом и авто по VIN.
     await waitFor(tester, find.text('Получить код'));
@@ -157,6 +173,76 @@ void main() {
         timeout: const Duration(seconds: 90));
     await waitFor(tester, find.descendant(of: find.byKey(const Key('chat-status')), matching: find.text('В работе')));
     expect(find.byKey(const Key('chat-reconnecting')), findsNothing);
+
+    // Вторая фотография приходит из отдельного сообщения, а не дублирует вложение обращения.
+    final chat = find.byType(TicketChatScreen);
+    final ticketId = tester.widget<TicketChatScreen>(chat).ticket.id;
+    final attachInChat = find.descendant(of: chat, matching: find.byKey(const Key('attach')));
+    await tapLikeUser(tester, attachInChat);
+    await waitFor(tester, gallery);
+    await tapLikeUser(tester, gallery);
+    final chatUploaded = find.descendant(of: chat, matching: find.bySemanticsLabel(RegExp('Фото 1.*загружено')));
+    final chatUploadError = find.descendant(of: chat, matching: find.text('Не загрузилось — повторить'));
+    expect(await waitForAny(tester, [chatUploaded, chatUploadError]), chatUploaded,
+        reason: 'Фото для сообщения должно загрузиться в тестовое хранилище');
+    const sentText = 'Дополнительное фото для инженера';
+    await tester.enterText(find.byKey(const Key('message')), sentText);
+    await tapLikeUser(tester, find.byKey(const Key('send')));
+    final sentMessageText = find.descendant(
+      of: find.byKey(const Key('chat-messages')),
+      matching: find.text(sentText),
+    );
+    await waitFor(tester, sentMessageText);
+    expect(attachmentSource.opens, 2);
+
+    final original = await repository.ticket(ticketId);
+    final message = (await repository.messages(ticketId)).singleWhere((m) => m.body == sentText);
+    expect(original.attachments.map((a) => a.fileType), [AttachmentType.photo]);
+    expect(message.attachments.map((a) => a.fileType), [AttachmentType.photo]);
+
+    final mediaButton = find.byKey(const Key('open-ticket-media'));
+    await waitFor(tester, mediaButton);
+    await tapLikeUser(tester, mediaButton);
+    final media = find.byType(TicketMediaScreen);
+    final originalRow = find.byKey(const Key('media-original-0'));
+    final messageRow = find.byKey(Key('media-message-${message.id}-0'));
+    await waitFor(tester, originalRow);
+    final refresh = find.descendant(of: media, matching: find.byType(RefreshIndicator));
+    // Дожидаемся завершения нового запроса списка, не только его запуска жестом.
+    await tester.widget<RefreshIndicator>(refresh).onRefresh();
+    await tester.pump();
+
+    Future<void> checkPhoto(Finder row, int width, int height) async {
+      await waitFor(tester, find.byKey(const Key('refresh-ticket-media')));
+      await revealIn(tester, media, row);
+      expect(row, findsOneWidget);
+      await tapLikeUser(tester, find.descendant(of: row, matching: find.text('Открыть фото')));
+      final decoded = find.descendant(
+        of: find.byType(InteractiveViewer),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image?.width == width && widget.image?.height == height,
+          description: 'декодированное тестовое фото ${width}x$height',
+        ),
+      );
+      final error = find.textContaining('Фото не загрузилось.');
+      expect(await waitForAny(tester, [decoded, error]), decoded,
+          reason: 'На экране просмотра должна быть декодированная фотография');
+      expect(decoded, findsOneWidget);
+      await tester.pageBack();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    expect(find.descendant(of: originalRow, matching: find.text('Исходное обращение')), findsOneWidget);
+    await checkPhoto(originalRow, 16, 12);
+    await checkPhoto(messageRow, 23, 15);
+    debugPrint('PASS  фото обращения и сообщения декодированы в галерее');
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 500));
+    await waitFor(tester, find.byKey(const Key('chat-messages')));
+    expect(tester.widget<TicketChatScreen>(chat).ticket.id, ticketId);
+    expect(sentMessageText, findsOneWidget);
+    expect(find.textContaining('Обновите карты по инструкции'), findsWidgets);
+    expect(find.descendant(of: find.byKey(const Key('chat-status')), matching: find.text('В работе')), findsOneWidget);
 
     // Центр уведомлений: новость, опубликованная после регистрации клиента.
     await tester.pageBack();
