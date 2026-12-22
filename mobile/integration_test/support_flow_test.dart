@@ -177,8 +177,16 @@ void main() {
     // Вторая фотография приходит из отдельного сообщения, а не дублирует вложение обращения.
     final chat = find.byType(TicketChatScreen);
     final ticketId = tester.widget<TicketChatScreen>(chat).ticket.id;
-    final attachInChat = find.descendant(of: chat, matching: find.byKey(const Key('attach')));
-    await tapLikeUser(tester, attachInChat);
+    // Уведомление о создании тикета может ещё закрывать композер после ответа инженера.
+    final attachInChat = find.descendant(
+      of: chat,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.key == const Key('attach') && widget.onPressed != null,
+        description: 'доступная кнопка прикрепления файла в чате',
+      ),
+    ).hitTestable();
+    await waitFor(tester, attachInChat);
+    await tester.tap(attachInChat);
     await waitFor(tester, gallery);
     await tapLikeUser(tester, gallery);
     final chatUploaded = find.descendant(of: chat, matching: find.bySemanticsLabel(RegExp('Фото 1.*загружено')));
