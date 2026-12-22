@@ -70,3 +70,12 @@ while [[ -n "$answer" || -n "$ui" ]]; do
   fi
   if [[ -n "$answer" || -n "$ui" ]]; then sleep 0.1; fi
 done
+
+# Run the additional Android acceptance only after the four original suites and the
+# support responder have both succeeded. The existing job deadline still applies.
+if [[ "$HOST" == 10.0.2.2 ]]; then
+  bash "$ROOT/mobile/scripts/e2e_visit_acceptance.sh" "$DEVICE" &
+  ui=$!
+  wait "$ui"
+  ui=
+fi
