@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';
+import '../../data/service_visit.dart';
 import '../../data/retry_key.dart';
 import '../../data/ticket_live.dart';
 import '../../theme/app_theme.dart';
@@ -17,6 +18,7 @@ import '../../ui/info_note.dart';
 import '../../ui/states.dart';
 import 'attachment_tray.dart';
 import 'support_screen.dart';
+import 'service_visit_screen.dart';
 
 class TicketChatScreen extends StatefulWidget {
   const TicketChatScreen({super.key, required this.ticket, this.notice});
@@ -43,6 +45,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   /// Сообщения по id: кадр сокета и догрузка могут прийти дважды.
   final Map<int, TicketMessage> _messages = {};
   bool _loaded = false;
+  ServiceVisit? _visit;
   Object? _loadError;
 
   TicketLive? _live;
@@ -109,10 +112,22 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         _loaded = true;
       });
       _nextStepStatus.value = detail.status;
+      if (detail.category == TicketCategory.maintenance) unawaited(_loadVisit());
       _scrollToEnd();
       _watch(afterId: messages.fold(0, (id, m) => m.id > id ? m.id : id));
     } on Exception catch (e) {
       if (mounted) setState(() => _loadError = e);
+    }
+  }
+
+  Future<void> _loadVisit() async {
+    final repository = _app.repository;
+    if (repository is! ServiceVisitRepository) return;
+    try {
+      final visit = await (repository as ServiceVisitRepository).serviceVisit(widget.ticket.id);
+      if (mounted) setState(() => _visit = visit);
+    } on Exception {
+      // Не блокируем чат: карточка всё равно доступна через гараж.
     }
   }
 
@@ -347,6 +362,20 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
                     : 'Нет связи с сервером — переподключаемся…',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.fgMuted),
               ),
+            ),
+          ),
+        if (_visit != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('open-ticket-service-visit'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ServiceVisitScreen(ticketId: widget.ticket.id, ticket: _ticket, fromChat: true),
+                ));
+                if (mounted) unawaited(_loadVisit());
+              },
+              child: const Text('Карточка визита'),
             ),
           ),
         if (widget.notice != null)
