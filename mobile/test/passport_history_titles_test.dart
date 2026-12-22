@@ -53,6 +53,8 @@ class _Repo extends PrototypeRepository {
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
@@ -78,10 +80,11 @@ void main() {
     await _tap(tester, summary);
     await tester.scrollUntilVisible(known, 150, scrollable: historyScroll());
     expect(inRow(known, 'Замена · Салонный фильтр'), findsOneWidget);
-    expect(inRow(known, '${formatDate(DateTime(2026, 12, 20))} · ${formatKm(10001)}'), findsOneWidget);
+    expect(inRow(known, formatDate(DateTime(2026, 12, 20))), findsOneWidget);
+    expect(inRow(known, formatKm(10001)), findsOneWidget);
     expect(inRow(known, 'Проверили работу'), findsOneWidget);
     expect(inRow(unknown, 'Работа'), findsOneWidget);
-    expect(find.descendant(of: unknown, matching: find.byType(Text)), findsNWidgets(2));
+    expect(find.descendant(of: unknown, matching: find.byType(Text)), findsNWidgets(3));
     expect(find.textContaining('retired_code'), findsNothing);
 
     await tester.scrollUntilVisible(more, 150, scrollable: historyScroll());

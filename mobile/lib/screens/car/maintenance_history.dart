@@ -130,7 +130,10 @@ class _MaintenanceHistoryState extends State<MaintenanceHistory> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${formatDate(record.performedAt)} · ${formatKm(record.mileageAtService)}'),
+        Wrap(
+          spacing: EvSpace.s2,
+          children: [Text(formatDate(record.performedAt)), Text(formatKm(record.mileageAtService))],
+        ),
         if (note != null && note.isNotEmpty) Text(note),
       ],
     );
