@@ -121,6 +121,8 @@ test('пользователи: новый инженер входит; пере
 test('публикация: число получателей в подтверждении = получатели в ленте', async ({ page }) => {
   await signInAdmin(page, seed)
   await page.getByRole('link', { name: 'Публикации' }).click()
+  await page.setViewportSize({ width: 320, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   const subject = `E2E ${Date.now()}`
   await page.getByLabel('Аудитория').selectOption({ label: seed.client.model_label })
   await page.getByLabel('Тема', { exact: true }).fill(subject)
@@ -136,6 +138,20 @@ test('публикация: число получателей в подтвер�
   // Клиент видит новость в своей ленте.
   const feed = await api<{ items: { message: string }[] }>('GET', '/notifications', seed.client.access_token)
   expect(feed.items.some((n) => n.message.startsWith(subject))).toBe(true)
+  // Админское сообщение отображается в форме, а не в фиксированном toast инженера.
+  const notice = page.getByRole('status').filter({ hasText: /поставлено в очередь/ })
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await notice.scrollIntoViewIfNeeded()
+    await expect(notice).toBeVisible()
+    const box = (await notice.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(await notice.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+      await notice.evaluate((node) => node.clientWidth),
+    )
+  }
 })
 
 test('статья: «Сохранить и опубликовать» — клиент видит её в базе знаний', async ({ page }) => {
