@@ -66,62 +66,110 @@ class CarScreen extends StatelessWidget {
       key: ValueKey(vehicle.id),
       reloadKey: (vehicle.id, app.revision),
       load: () => app.repository.aggregateStatuses(vehicle.id),
-      builder: (context, statuses, reload) => RefreshIndicator(
-        onRefresh: reload,
-        child: ListView(
-          padding: const EdgeInsets.all(EvSpace.s4),
-          children: [
-            _Summary(vehicle: vehicle, statuses: statuses),
-            const SizedBox(height: EvSpace.s4),
-            AggregateScheme(
-              statuses: statuses,
-              onTap: (s) => showAggregateSheet(context, vehicle: vehicle, status: s),
-            ),
-            // Список дублирует схему и показывает агрегаты без места на ней; без регламента — нечего показывать.
-            if (statuses.isNotEmpty) ...[
-              const SizedBox(height: EvSpace.s6),
-              Text('Агрегаты', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: EvSpace.s2),
-              Card(
-                child: Column(
-                  children: [
-                    for (final (i, s) in _byUrgency(statuses).indexed) ...[
-                      if (i > 0) const Divider(height: 1),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final stackStatus =
-                              constraints.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(16) > 20;
-                          final badge = StatusBadge(status: s.status);
-                          return ListTile(
-                            key: Key('row-${s.aggregateTypeCode}'),
-                            title: Text(s.aggregateTypeName),
-                            subtitle: stackStatus
-                                ? Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    heightFactor: 1,
-                                    child: badge,
-                                  )
-                                : null,
-                            trailing: stackStatus ? null : badge,
-                            onTap: () => showAggregateSheet(context, vehicle: vehicle, status: s),
-                          );
-                        },
-                      ),
-                    ],
-                  ],
-                ),
+      builder: (context, statuses, reload) {
+        final ordered = _byUrgency(statuses);
+        final due = ordered.where((status) =>
+            status.status == AggregateStatus.red || status.status == AggregateStatus.yellow);
+        return RefreshIndicator(
+          onRefresh: reload,
+          child: ListView(
+            padding: const EdgeInsets.all(EvSpace.s4),
+            children: [
+              _Summary(vehicle: vehicle, statuses: statuses),
+              const SizedBox(height: EvSpace.s4),
+              if (due.isNotEmpty) ...[
+                _MaintenanceShortcut(vehicle: vehicle, status: due.first, remaining: due.length - 1),
+                const SizedBox(height: EvSpace.s4),
+              ],
+              AggregateScheme(
+                statuses: statuses,
+                onTap: (s) => showAggregateSheet(context, vehicle: vehicle, status: s),
               ),
+              // Список дублирует схему и показывает агрегаты без места на ней; без регламента — нечего показывать.
+              if (statuses.isNotEmpty) ...[
+                const SizedBox(height: EvSpace.s6),
+                Text('Агрегаты', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: EvSpace.s2),
+                Card(
+                  child: Column(
+                    children: [
+                      for (final (i, s) in ordered.indexed) ...[
+                        if (i > 0) const Divider(height: 1),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final stackStatus =
+                                constraints.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(16) > 20;
+                            final badge = StatusBadge(status: s.status);
+                            return ListTile(
+                              key: Key('row-${s.aggregateTypeCode}'),
+                              title: Text(s.aggregateTypeName),
+                              subtitle: stackStatus
+                                  ? Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      heightFactor: 1,
+                                      child: badge,
+                                    )
+                                  : null,
+                              trailing: stackStatus ? null : badge,
+                              onTap: () => showAggregateSheet(context, vehicle: vehicle, status: s),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   /// Сначала то, что требует внимания: красный → жёлтый → нет данных → зелёный.
   static List<AggregateStatusItem> _byUrgency(List<AggregateStatusItem> items) {
     const order = [AggregateStatus.red, AggregateStatus.yellow, AggregateStatus.unknown, AggregateStatus.green];
-    return [...items]..sort((a, b) => order.indexOf(a.status).compareTo(order.indexOf(b.status)));
+    return [for (final status in order) ...items.where((item) => item.status == status)];
+  }
+}
+
+class _MaintenanceShortcut extends StatelessWidget {
+  const _MaintenanceShortcut({required this.vehicle, required this.status, required this.remaining});
+
+  final Vehicle vehicle;
+  final AggregateStatusItem status;
+  final int remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Card(
+      key: const Key('maintenance-priority'),
+      child: Padding(
+        padding: const EdgeInsets.all(EvSpace.s4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Требует внимания', style: text.labelLarge),
+            const SizedBox(height: EvSpace.s1),
+            Text(status.aggregateTypeName, style: text.titleMedium),
+            const SizedBox(height: EvSpace.s2),
+            Align(alignment: AlignmentDirectional.centerStart, child: StatusBadge(status: status.status)),
+            if (remaining > 0) ...[
+              const SizedBox(height: EvSpace.s2),
+              Text('Ещё требуют внимания: $remaining', style: text.bodySmall),
+            ],
+            const SizedBox(height: EvSpace.s2),
+            OutlinedButton(
+              key: const Key('open-priority-maintenance'),
+              onPressed: () => showAggregateSheet(context, vehicle: vehicle, status: status),
+              child: const Text('Подробнее и запись'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
