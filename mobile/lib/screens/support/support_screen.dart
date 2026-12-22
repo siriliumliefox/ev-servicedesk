@@ -66,29 +66,20 @@ class _Troubleshooting extends StatelessWidget {
       load: () => app.repository.articles(modelId, ArticleType.troubleshooting),
       isEmpty: (items) => items.isEmpty,
       empty: const EmptyState(icon: Icons.build_outlined, title: 'Инструкций по неполадкам пока нет'),
-      builder: (context, items, reload) => RefreshIndicator(
-        onRefresh: reload,
-        child: ListView(
-          // Отступ снизу — под кнопку «Новое обращение».
-          padding: const EdgeInsets.fromLTRB(EvSpace.s4, EvSpace.s4, EvSpace.s4, EvSpace.s16 + EvSpace.s8),
-          children: [
-            Text(
-              'Выберите проблему — подскажем, что сделать. Если не поможет, создадим обращение инженеру.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.evColors.fgMuted),
-            ),
-            const SizedBox(height: EvSpace.s4),
-            for (final a in items) ...[
-              ArticleCard(
-                article: a,
-                icon: Icons.build_outlined,
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => DecisionTreeScreen(article: a),
-                )),
-              ),
-              const SizedBox(height: EvSpace.s3),
-            ],
-          ],
+      builder: (context, items, reload) => SearchableArticles(
+        key: ValueKey(modelId),
+        articles: items,
+        reload: reload,
+        label: 'Поиск по неполадкам',
+        icon: Icons.build_outlined,
+        padding: const EdgeInsets.fromLTRB(EvSpace.s4, EvSpace.s4, EvSpace.s4, EvSpace.s16 + EvSpace.s8),
+        intro: Text(
+          'Выберите проблему — подскажем, что сделать. Если не поможет, создадим обращение инженеру.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: context.evColors.fgMuted),
         ),
+        onOpen: (article) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => DecisionTreeScreen(article: article),
+        )),
       ),
     );
   }
