@@ -27,6 +27,7 @@ import { QuickReplies } from './QuickReplies.tsx'
 import { useLiveTicket, type LostReason } from './useLiveTicket.ts'
 import { useNotify } from '../ui/notify.ts'
 import { VehiclePanel } from './VehiclePanel.tsx'
+import { ServiceVisitPanel } from './ServiceVisitPanel.tsx'
 
 /** Через сколько закрывается карточка тикета, ушедшего к другому инженеру. */
 export const LOST_CLOSE_MS = 5000
@@ -246,6 +247,11 @@ export function TicketPanel({
             )}
             <InlineError error={actionError} />
           </div>
+
+          {isMine && (
+            <ServiceVisitPanel repo={repo} ticketId={ticketId} editable={t.status !== 'resolved'}
+              refreshKey={version} blocked={!t.client.is_active} />
+          )}
 
           <div className="grid grid-cols-[minmax(0,1fr)] 2xl:min-h-0 2xl:flex-1 2xl:grid-cols-[minmax(0,1fr)_minmax(0,40%)]">
             <section aria-label="Переписка" className="flex min-h-0 min-w-0 flex-col 2xl:border-r 2xl:border-border">

@@ -33,6 +33,8 @@ import type {
   ProblemModelStats,
   PublishedNotificationList,
   StaffUserCreateRequest,
+  ServiceVisit,
+  VisitUpdateRequest,
   Ticket,
   TicketCategory,
   TicketDetail,
@@ -121,6 +123,7 @@ export class PrototypeRepository implements EngineerRepository, AdminRepository 
   private scenario: PrototypeScenario;
 
   private tickets: TicketRecord[] = [];
+  private readonly visits = new Map<number, ServiceVisit>();
   private readonly watchers = new Map<number, Set<TicketLiveHandlers>>();
   private articles: KnowledgeArticle[] = [];
   private treeNodes: DecisionTreeNode[] = [];
@@ -182,6 +185,7 @@ export class PrototypeRepository implements EngineerRepository, AdminRepository 
     const empty = this.scenario === "empty";
     this.tickets = empty ? [] : seedTickets(now);
     this.sent.clear();
+    this.visits.clear();
     this.articles = empty ? [] : clone(ARTICLES);
     this.treeNodes = empty ? [] : clone(DECISION_TREE_NODES);
     this.aggregateTypes = clone(AGGREGATE_TYPES);
@@ -252,6 +256,69 @@ export class PrototypeRepository implements EngineerRepository, AdminRepository 
 
   getTicket(ticketId: number): Promise<TicketDetail> {
     return this.call(() => this.toDetail(this.ticket(ticketId)));
+  }
+
+  private visitTicket(ticketId: number, write = false): TicketRecord {
+    const t = this.ticket(ticketId);
+    if (write && this.role !== "engineer") throw new ApiError("FORBIDDEN", "Недостаточно прав", 403);
+    if ((this.role === "engineer" && t.assigned_engineer_id !== ENGINEER_ID) || (write && !this.vehicle(t).is_active)) {
+      throw new ApiError("NOT_FOUND", "Карточка визита не найдена", 404);
+    }
+    if (write && t.status === "resolved") throw new ApiError("TICKET_RESOLVED", "Тикет решён", 409);
+    return t;
+  }
+
+  getServiceVisit(ticketId: number): Promise<ServiceVisit> {
+    return this.call(() => {
+      this.visitTicket(ticketId);
+      const visit = this.visits.get(ticketId);
+      if (!visit) throw new ApiError("NOT_FOUND", "Карточка визита не найдена", 404);
+      return visit;
+    });
+  }
+
+  ensureServiceVisit(ticketId: number): Promise<ServiceVisit> {
+    return this.call(() => {
+      this.visitTicket(ticketId, true);
+      const current = this.visits.get(ticketId);
+      if (current) return current;
+      const now = this.clock().toISOString();
+      const visit: ServiceVisit = { ticket_id: ticketId, state: "pending", version: 1, scheduled_start_at: null,
+        service_timezone: "Europe/Minsk", created_at: now, updated_at: now };
+      this.visits.set(ticketId, visit);
+      return visit;
+    });
+  }
+
+  updateServiceVisit(ticketId: number, body: VisitUpdateRequest): Promise<ServiceVisit> {
+    return this.call(() => {
+      this.visitTicket(ticketId, true);
+      const visit = this.visits.get(ticketId);
+      if (!visit) throw new ApiError("NOT_FOUND", "Карточка визита не найдена", 404);
+      if (visit.version !== body.version) throw new ApiError("VISIT_VERSION_STALE", "Карточка визита изменилась — обновите её", 409);
+      const targets: Partial<Record<ServiceVisit["state"], Partial<Record<VisitUpdateRequest["action"], ServiceVisit["state"]>>>> = {
+        pending: { schedule: "scheduled", cancel: "cancelled" },
+        scheduled: { reschedule: "scheduled", arrive: "arrived", cancel: "cancelled" },
+        arrived: { start_work: "in_service" },
+        in_service: { ready_for_pickup: "ready_for_pickup" },
+        ready_for_pickup: { complete: "completed" },
+      };
+      const target = targets[visit.state]?.[body.action];
+      if (!target) throw new ApiError("VISIT_INVALID_TRANSITION", "Этот переход для этапа визита недоступен", 409);
+      if (body.action === "schedule" || body.action === "reschedule") {
+        const date = body.scheduled_start_at;
+        if (!date || !Number.isFinite(Date.parse(date)) || Date.parse(date) <= this.clock().getTime())
+          throw validation("Укажите время в будущем", "scheduled_start_at");
+        visit.scheduled_start_at = new Date(date).toISOString();
+      } else if (body.scheduled_start_at != null) {
+        throw validation("Время допустимо только при записи", "scheduled_start_at");
+      }
+      if (body.action === "cancel") visit.scheduled_start_at = null;
+      visit.state = target;
+      visit.version++;
+      visit.updated_at = this.clock().toISOString();
+      return visit;
+    });
   }
 
   claimTicket(ticketId: number): Promise<TicketDetail> {
