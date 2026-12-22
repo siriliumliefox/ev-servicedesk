@@ -58,7 +58,10 @@ class _ServiceVisitsScreenState extends State<ServiceVisitsScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _items = [...(reset ? const <ServiceVisit>[] : _items), ...result.items];
+        _items = {
+          if (!reset) for (final item in _items) item.ticketId: item,
+          for (final item in result.items) item.ticketId: item,
+        }.values.toList();
         _tickets = tickets;
         _page = result.page;
         _hasMore = result.hasMore;
@@ -107,7 +110,9 @@ class _ServiceVisitsScreenState extends State<ServiceVisitsScreen> {
                     subtitle: Text([
                       if (app.vehicles.where((v) => v.id == _tickets[visit.ticketId]?.vehicleId).firstOrNull
                           case final vehicle?)
-                        vehicle.vehicleModel.title,
+                        '${vehicle.vehicleModel.title} · ${vehicle.vinMasked}'
+                      else
+                        'Авто недоступно',
                       visit.state.label,
                       if (_time(visit) case final time?) time,
                     ].join('\n')),
@@ -175,7 +180,7 @@ class ServiceVisitScreen extends StatelessWidget {
               padding: const EdgeInsets.all(EvSpace.s4),
               children: [
                 Text('Обращение №$ticketId', style: Theme.of(context).textTheme.titleMedium),
-                if (vehicle != null) Text(vehicle.vehicleModel.title),
+                Text(vehicle == null ? 'Авто недоступно' : '${vehicle.vehicleModel.title} · ${vehicle.vinMasked}'),
                 const SizedBox(height: EvSpace.s4),
                 Text(visit.state.label, key: const Key('visit-state'), style: Theme.of(context).textTheme.titleLarge),
                 if (_time(visit) case final time?) Text(time, key: const Key('visit-confirmed-time')),
