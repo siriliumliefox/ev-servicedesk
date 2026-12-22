@@ -122,7 +122,17 @@ test('конкурентный доступ: два инженера берут 
   await dragWithMouse(a, card(column(a, 'Новые'), second.id), column(a, 'В работе'))
   await expect(card(column(a, 'В работе'), second.id)).toBeVisible()
   await dragWithMouse(b, card(column(b, 'Новые'), second.id), column(b, 'В работе'))
-  await expect(b.getByText(`Тикет #${second.id} уже взял в работу другой инженер.`)).toBeVisible()
+  const conflict = b.getByText(`Тикет #${second.id} уже взял в работу другой инженер.`, { exact: true })
+  await expect(conflict).toBeVisible()
+  const originalViewport = b.viewportSize()!
+  await b.setViewportSize({ width: 320, height: 900 })
+  const box = (await conflict.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+  expect(await conflict.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+    await conflict.evaluate((node) => node.clientWidth),
+  )
+  await b.setViewportSize(originalViewport)
   await expect(card(b, second.id)).toHaveCount(0)
   await b.unroute(boardPoll)
 
@@ -196,7 +206,14 @@ test('ссылка на тикет: на 320 px и широком экране �
         page.evaluate(() => (window as Window & { copiedTicketLinks?: string[] }).copiedTicketLinks),
       ).toEqual(Array(clicks).fill(expected))
       await expect(notices).toHaveCount(clicks)
-      await expect(notices.nth(clicks - 1)).toBeVisible()
+      const notice = notices.nth(clicks - 1)
+      await expect(notice).toBeVisible()
+      const box = (await notice.boundingBox())!
+      expect(box.x, `левая граница уведомления, ${width} px`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `правая граница уведомления, ${width} px`).toBeLessThanOrEqual(width)
+      expect(await notice.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+        await notice.evaluate((node) => node.clientWidth),
+      )
     }
     await close.click()
     await expect(panel).toBeHidden()
