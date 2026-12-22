@@ -4,7 +4,7 @@ import 'package:ev_servicedesk/data/repository.dart';
 import 'package:ev_servicedesk/data/service_visit.dart';
 import 'package:ev_servicedesk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 
 ServiceVisit _visit(int id, ServiceVisitState state) => ServiceVisit(
       ticketId: id,
