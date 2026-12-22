@@ -46,6 +46,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   final Map<int, TicketMessage> _messages = {};
   bool _loaded = false;
   ServiceVisit? _visit;
+  bool _loadingVisit = false;
   Object? _loadError;
 
   TicketLive? _live;
@@ -78,7 +79,10 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   void initState() {
     super.initState();
     _app.chatOpened(widget.ticket.id);
-    _lifecycle = AppLifecycleListener(onPause: () => _live?.pause(), onResume: () => _live?.resume());
+    _lifecycle = AppLifecycleListener(onPause: () => _live?.pause(), onResume: () {
+      _live?.resume();
+      if (_loaded) unawaited(_loadVisit());
+    });
     _load();
   }
 
@@ -112,7 +116,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         _loaded = true;
       });
       _nextStepStatus.value = detail.status;
-      if (detail.category == TicketCategory.maintenance) unawaited(_loadVisit());
+      unawaited(_loadVisit());
       _scrollToEnd();
       _watch(afterId: messages.fold(0, (id, m) => m.id > id ? m.id : id));
     } on Exception catch (e) {
@@ -122,12 +126,15 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
 
   Future<void> _loadVisit() async {
     final repository = _app.repository;
-    if (repository is! ServiceVisitRepository) return;
+    if (_loadingVisit || repository is! ServiceVisitRepository) return;
+    _loadingVisit = true;
     try {
       final visit = await (repository as ServiceVisitRepository).serviceVisit(widget.ticket.id);
       if (mounted) setState(() => _visit = visit);
     } on Exception {
       // Не блокируем чат: карточка всё равно доступна через гараж.
+    } finally {
+      _loadingVisit = false;
     }
   }
 
