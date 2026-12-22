@@ -45,6 +45,7 @@ CLIENT_PHONES=(
   E2E_SYSTEM_PHONE_Y=+375290009008  # клиент Y другой модели — таргетинг прошивки (ADR 0027 п. 15)
   E2E_NOTIFY_PHONE=+375290009009    # центр уведомлений: напоминание о ТО и прошивка (ADR 0027 п. 15)
   E2E_ZAP_PHONE=+375290009010       # клиент сканирования OWASP ZAP (глава 25, ADR 0029 п. 7)
+  E2E_VISIT_PHONE=+375290009011     # отдельный владелец для UI-приёмки визитов
 )
 TEST_PHONES="$E2E_PHONE"
 for pair in "${CLIENT_PHONES[@]}"; do TEST_PHONES+=",${pair#*=}"; done
