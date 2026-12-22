@@ -224,8 +224,12 @@ class _Summary extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: const Key('open-vehicle-card'),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => VehicleCardScreen(vehicleId: vehicle.id))),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => VehicleCardScreen(
+            vehicleId: vehicle.id,
+            aggregateNames: {for (final item in statuses) item.aggregateTypeCode: item.aggregateTypeName},
+          ),
+        )),
         child: Padding(
           padding: const EdgeInsets.all(EvSpace.s4),
           child: Row(
