@@ -51,15 +51,15 @@ function splitMessage(message: string): { subject: string; text: string } {
 export function Publications() {
   const [version, setVersion] = useState(0)
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6 wrap-anywhere">
       {/* U-08: публикацию путали со статьёй базы знаний — что здесь, а что в «Базе знаний». */}
       <p className="rounded-md border border-border border-l-4 border-l-info-text bg-surface px-4 py-3 text-body-sm">
         Здесь — рассылка уведомлений клиентам: push и лента «Новости» в приложении. Статьи и инструкции публикуются
         в разделе <a href="#/articles">«База знаний»</a>.
       </p>
-      <div className="grid grid-cols-[28rem_minmax(0,1fr)] items-start gap-6">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[28rem_minmax(0,1fr)]">
         <PublishForm onPublished={() => setVersion((v) => v + 1)} />
-        <div className="grid gap-6">
+        <div className="grid min-w-0 gap-6">
           <Feed version={version} />
           <FirmwareReleases version={version} />
         </div>
@@ -85,13 +85,13 @@ function Feed({ version }: { version: number }) {
   )
 
   return (
-    <section aria-labelledby="feed-title" className="grid gap-3">
+    <section aria-labelledby="feed-title" className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="feed-title" className="text-h3">
           Опубликовано
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Тип публикации" className="flex items-center gap-2">
+          <div role="group" aria-label="Тип публикации" className="flex flex-wrap items-center gap-2">
             {(['all', ...PUBLICATION_TYPES] as const).map((t) => (
               <Chip
                 key={t}
@@ -151,11 +151,11 @@ function FirmwareReleases({ version }: { version: number }) {
   if (!releases.data || releases.data.length === 0) return null
   const sorted = [...releases.data].sort((a, b) => b.released_at.localeCompare(a.released_at) || b.id - a.id)
   return (
-    <section aria-labelledby="fw-title" className="grid gap-3">
+    <section aria-labelledby="fw-title" className="grid min-w-0 gap-3">
       <h2 id="fw-title" className="text-h3">
         Релизы прошивок
       </h2>
-      <Card className="p-0">
+      <Card role="region" aria-label="Таблица релизов прошивок" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
         <table className="w-full text-body-sm">
           <thead className="text-left text-fg-muted">
             <tr className="border-b border-border">
@@ -306,13 +306,13 @@ function PublishForm({ onPublished }: { onPublished: () => void }) {
     <Card>
       {/* Раунд 2 (U-03): после сброса формы сообщение о прошлой публикации скрывается при первом изменении — иначе
           казалось, что новая публикация уже ушла. */}
-      <form onSubmit={submit} onChange={() => setDone(null)} className="grid gap-4" aria-labelledby="publish-title">
+      <form onSubmit={submit} onChange={() => setDone(null)} className="grid min-w-0 gap-4" aria-labelledby="publish-title">
         <h2 id="publish-title" className="text-h3">
           Новая публикация
         </h2>
-        <fieldset className="grid gap-2">
+        <fieldset className="grid min-w-0 gap-2">
           <legend className="pb-1 text-label">Тип</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {PUBLICATION_TYPES.map((t) => (
               <label
                 key={t}
@@ -351,7 +351,7 @@ function PublishForm({ onPublished }: { onPublished: () => void }) {
           ))}
         </Select>
         {firmware ? (
-          <div className="grid grid-cols-2 items-start gap-3">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
             {/* A7: пример — в подсказке под полем, а не в placeholder (его принимали за введённое значение). */}
             <TextField label="Версия" hint="Например: RU 2.6.0" value={fwVersion} onChange={(e) => setFwVersion(e.target.value)} />
             <TextField label="Дата выпуска" type="date" value={releasedAt} onChange={(e) => setReleasedAt(e.target.value)} />
@@ -383,7 +383,7 @@ function PublishForm({ onPublished }: { onPublished: () => void }) {
             />
           </>
         )}
-        <div className="grid gap-2 rounded-md bg-surface-subtle p-3">
+        <div className="grid min-w-0 gap-2 rounded-md bg-surface-subtle p-3">
           <span className="text-caption text-fg-muted">Предпросмотр push-уведомления</span>
           <div className="grid gap-0.5 rounded-md border border-border bg-surface p-3">
             <span className="text-caption text-fg-muted">EV-ServiceDesk · {NOTIFICATION_TYPE_LABELS[type]}</span>
