@@ -9,6 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:ev_servicedesk/data/api/token_store.dart';
 import 'package:ev_servicedesk/main.dart';
 import 'package:ev_servicedesk/screens/car/aggregate_scheme.dart';
+import 'package:ev_servicedesk/screens/car/car_screen.dart';
 import 'package:ev_servicedesk/ui/status_badge.dart';
 
 import 'support.dart';
@@ -65,9 +66,14 @@ void main() {
           if (aggregateSchemePositions.containsKey(s.aggregateTypeCode)) s
       ];
       // Экран «Авто» — ленивый ListView: схема вверху, строки списка строятся при прокрутке к ним.
-      final lists = find.descendant(of: find.byType(RefreshIndicator), matching: find.byType(Scrollable));
-      await _waitForScheme(tester, lists, find.byKey(Key('zone-${onScheme.first.aggregateTypeCode}')));
-      final screen = lists.first;
+      final garageList = find.descendant(of: find.byType(CarScreen), matching: find.byType(RefreshIndicator));
+      final lists = find.descendant(of: garageList, matching: find.byType(Scrollable));
+      final firstZone = find.byKey(Key('zone-${onScheme.first.aggregateTypeCode}'));
+      await _waitForScheme(tester, lists, firstZone);
+      await tester.pumpAndSettle();
+      expect(lists, findsOneWidget, reason: 'У гаража должен быть один внешний прокручиваемый список');
+      expect(firstZone, findsOneWidget, reason: 'Схема должна оставаться построенной после прокрутки');
+      final screen = lists;
 
       for (final s in onScheme) {
         final expected = '${s.aggregateTypeName}: ${s.status.label}';
@@ -75,7 +81,20 @@ void main() {
         await tester.scrollUntilVisible(zone, -150, scrollable: screen);
         await tester.pumpAndSettle();
         expect(tester.getSemantics(zone).label, expected, reason: vehicle.vinMasked);
-        expect(zone.hitTestable(), findsOneWidget, reason: expected);
+        // A built sliver child is not necessarily in the visible viewport.
+        // If a zone is clipped after a switch/scroll, reveal it by a real list drag.
+        if (zone.hitTestable().evaluate().isEmpty) {
+          final viewport = tester.getRect(screen);
+          final center = tester.getCenter(zone);
+          if ((center.dy < viewport.top || center.dy >= viewport.bottom) &&
+              center.dx >= viewport.left && center.dx < viewport.right) {
+            final distance = (viewport.center.dy - center.dy).clamp(-220.0, 220.0).toDouble();
+            await tester.drag(screen, Offset(0, distance));
+            await tester.pumpAndSettle();
+          }
+        }
+        expect(zone.hitTestable(), findsOneWidget,
+            reason: '$expected; zone=${tester.getRect(zone)}, viewport=${tester.getRect(screen)}');
         await tester.tap(zone);
         await waitFor(tester, find.byType(BottomSheet));
         await tester.pumpAndSettle();
