@@ -21,6 +21,7 @@ class NotificationCenterScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Уведомления'), actions: const [DemoButton()]),
       body: const NotificationFeed(
         types: NotificationType.values,
+        showUnreadFilter: true,
         emptyTitle: 'Уведомлений пока нет',
         emptyMessage: 'Здесь появятся уведомления о прошивках, ТО, новости и акции для вашего авто',
       ),
@@ -34,11 +35,13 @@ class NotificationFeed extends StatefulWidget {
     required this.types,
     required this.emptyTitle,
     required this.emptyMessage,
+    this.showUnreadFilter = false,
   });
 
   final List<NotificationType> types;
   final String emptyTitle;
   final String emptyMessage;
+  final bool showUnreadFilter;
 
   @override
   State<NotificationFeed> createState() => _NotificationFeedState();
@@ -46,6 +49,7 @@ class NotificationFeed extends StatefulWidget {
 
 class _NotificationFeedState extends State<NotificationFeed> {
   NotificationType? _filter;
+  bool _unreadOnly = false;
 
   static IconData _icon(NotificationType t) => switch (t) {
         NotificationType.firmware => Icons.system_update_outlined,
@@ -98,8 +102,10 @@ class _NotificationFeedState extends State<NotificationFeed> {
             load: () async =>
                 (await app.repository.notifications()).where((n) => widget.types.contains(n.type)).toList(),
             builder: (context, all, reload) {
-              final items = _filter == null ? all : all.where((n) => n.type == _filter).toList();
-              return RefreshIndicator(
+              final matchingType = _filter == null ? all : all.where((n) => n.type == _filter).toList();
+              final unreadCount = matchingType.where((n) => !n.isRead).length;
+              final items = _unreadOnly ? matchingType.where((n) => !n.isRead).toList() : matchingType;
+              final feed = RefreshIndicator(
                 onRefresh: () async {
                   await reload();
                   await app.refreshUnread();
@@ -107,10 +113,19 @@ class _NotificationFeedState extends State<NotificationFeed> {
                 child: items.isEmpty
                     ? EmptyState(
                         icon: Icons.notifications_none,
-                        title: _filter == null ? widget.emptyTitle : 'В разделе «${_filter!.label}» пока пусто',
-                        message: widget.emptyMessage,
+                        title: _unreadOnly
+                            ? 'Непрочитанных нет'
+                            : _filter == null ? widget.emptyTitle : 'В разделе «${_filter!.label}» пока пусто',
+                        message: _unreadOnly ? 'Вы можете посмотреть прочитанные уведомления.' : widget.emptyMessage,
+                        action: _unreadOnly
+                            ? FilledButton(
+                                onPressed: () => setState(() => _unreadOnly = false),
+                                child: const Text('Снять фильтр'),
+                              )
+                            : null,
                       )
                     : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: items.length,
                         separatorBuilder: (_, __) => const Divider(height: 1),
                         itemBuilder: (context, i) => _Tile(
@@ -119,6 +134,30 @@ class _NotificationFeedState extends State<NotificationFeed> {
                           onTap: () => _open(items[i], reload),
                         ),
                       ),
+              );
+              if (!widget.showUnreadFilter) return feed;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: EvSpace.s4, vertical: EvSpace.s2),
+                    child: Wrap(
+                      spacing: EvSpace.s2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilterChip(
+                          key: const Key('filter-unread'),
+                          label: Text('Непрочитанные · $unreadCount'),
+                          selected: _unreadOnly,
+                          onSelected: (value) => setState(() => _unreadOnly = value),
+                        ),
+                        if (_filter != null)
+                          Text('В разделе «${_filter!.label}»', style: Theme.of(context).textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                  Expanded(child: feed),
+                ],
               );
             },
           ),
