@@ -3,10 +3,10 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, CreatedAtMixin, IdMixin, TimestampMixin
+from app.models.base import Base, IdMixin
 
 
 class VisitState(StrEnum):
@@ -19,7 +19,7 @@ class VisitState(StrEnum):
     CANCELLED = "cancelled"
 
 
-class ServiceVisit(IdMixin, TimestampMixin, Base):
+class ServiceVisit(IdMixin, Base):
     __tablename__ = "service_visit"
     __table_args__ = (
         CheckConstraint(
@@ -40,9 +40,16 @@ class ServiceVisit(IdMixin, TimestampMixin, Base):
     state: Mapped[str] = mapped_column(String(20), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     scheduled_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
 
 
-class ServiceVisitEvent(CreatedAtMixin, Base):
+class ServiceVisitEvent(Base):
     """Internal immutable-by-API audit; no message text or customer contact data."""
 
     __tablename__ = "service_visit_event"
@@ -56,3 +63,6 @@ class ServiceVisitEvent(CreatedAtMixin, Base):
     action: Mapped[str] = mapped_column(String(20), nullable=False)
     state: Mapped[str] = mapped_column(String(20), nullable=False)
     scheduled_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )

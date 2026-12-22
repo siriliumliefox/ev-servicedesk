@@ -3,7 +3,8 @@
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.models import ServiceVisit, ServiceVisitEvent
 from app.models.enums import UserRole
@@ -38,10 +39,32 @@ def test_access_and_legacy_booking_unchanged(client, world, db):
     assert first.status_code == 200 and first.json()["state"] == "pending"
     assert first.json()["scheduled_start_at"] is None
     assert client.put(path, headers=engineer).json() == first.json()
-    assert client.get(path, headers=owner).json() == first.json()
+    owner_payload = client.get(path, headers=owner).json()
+    assert owner_payload == first.json()
+    assert set(owner_payload) == {
+        "ticket_id",
+        "state",
+        "version",
+        "scheduled_start_at",
+        "service_timezone",
+        "created_at",
+        "updated_at",
+    }
     assert client.get(path, headers=admin).json() == first.json()
+    missing = f"{API}/tickets/9223372036854775808/visit"
     for headers in (other, stranger):
-        assert client.get(path, headers=headers).status_code == 404
+        hidden = client.get(path, headers=headers)
+        assert hidden.status_code == 404
+        assert hidden.json() == client.get(missing, headers=headers).json()
+    assert client.put(missing, headers=engineer).status_code == 404
+    assert (
+        client.patch(missing, headers=engineer, json={"version": 1, "action": "cancel"}).status_code
+        == 404
+    )
+    assert (
+        client.patch(path, headers=owner, json={"version": 1, "action": "cancel"}).status_code
+        == 403
+    )
     assert (
         client.patch(path, headers=admin, json={"version": 1, "action": "cancel"}).status_code
         == 403
@@ -77,6 +100,13 @@ def test_access_and_legacy_booking_unchanged(client, world, db):
         select(ServiceVisitEvent).where(ServiceVisitEvent.visit_id == visit.id)
     ).all()
     assert [event.action for event in events] == ["create"]
+    for sql in (
+        "UPDATE service_visit_event SET state = state WHERE visit_id = :id",
+        "DELETE FROM service_visit_event WHERE visit_id = :id",
+    ):
+        with pytest.raises(DBAPIError) as error, db.begin_nested():
+            db.execute(text(sql), {"id": visit.id})
+        assert error.value.orig.diag.constraint_name == "service_visit_event_append_only"
     legacy = client.get(f"{API}/tickets/{tid}", headers=admin).json()
     assert legacy["description"] == ticket["description"] and "visit" not in legacy
 
@@ -93,7 +123,15 @@ def test_lifecycle_version_timezone_and_ticket_independence(client, world, db):
             path, headers=engineer, json={"version": version, "action": action} | data
         )
 
-    for value in (None, "2099-12-01T10:00:00", 4_090_000_000, "2000-01-01T10:00:00+03:00"):
+    for value in (
+        None,
+        "2099-12-01T10:00:00",
+        4_090_000_000,
+        "2000-01-01T10:00:00+03:00",
+        "0001-01-01T00:00:00+03:00",  # UTC underflows
+        "9999-12-31T23:59:59-03:00",  # UTC overflows
+        "9999-12-31T23:59:59Z",  # service local time overflows
+    ):
         assert change(1, "schedule", scheduled_start_at=value).status_code == 422
     assert error_code(change(1, "arrive")) == "VISIT_INVALID_TRANSITION"
     assert error_code(change(1, "reschedule")) == "VISIT_INVALID_TRANSITION"
@@ -129,6 +167,8 @@ def test_lifecycle_version_timezone_and_ticket_independence(client, world, db):
         .order_by(ServiceVisitEvent.version)
     ).all()
     assert [event.version for event in events] == list(range(1, 8))
+    assert events[0].created_at == visit.created_at
+    assert events[-1].created_at == visit.updated_at
     assert [event.state for event in events] == [
         "pending",
         "scheduled",

@@ -20,10 +20,16 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("scheduled_start_at", sa.DateTime(timezone=True)),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.clock_timestamp(),
         ),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.clock_timestamp(),
         ),
         sa.ForeignKeyConstraint(["ticket_id"], ["ticket.id"], ondelete="RESTRICT"),
         sa.CheckConstraint(
@@ -38,10 +44,6 @@ def upgrade() -> None:
             name="schedule",
         ),
     )
-    op.execute(
-        "CREATE TRIGGER trg_service_visit_updated_at BEFORE UPDATE ON service_visit "
-        "FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
-    )
     op.create_table(
         "service_visit_event",
         sa.Column("visit_id", sa.BigInteger(), primary_key=True),
@@ -51,7 +53,10 @@ def upgrade() -> None:
         sa.Column("state", sa.String(20), nullable=False),
         sa.Column("scheduled_start_at", sa.DateTime(timezone=True)),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.clock_timestamp(),
         ),
         sa.ForeignKeyConstraint(["visit_id"], ["service_visit.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["actor_id"], ["app_user.id"], ondelete="RESTRICT"),

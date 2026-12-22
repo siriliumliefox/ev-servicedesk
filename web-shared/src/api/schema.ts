@@ -1198,9 +1198,15 @@ export interface components {
             scheduled_start_at: string | null;
             /** @enum {string} */
             service_timezone: "Europe/Minsk";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Время записи версии 1 сервером.
+             */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Время записи текущей версии сервером.
+             */
             updated_at: string;
         };
         ServiceVisitList: {

@@ -165,6 +165,24 @@ erDiagram
         timestamptz revoked_at "nullable"
         timestamptz created_at
     }
+    service_visit {
+        bigint id PK
+        bigint ticket_id FK,UK
+        varchar_20 state
+        integer version
+        timestamptz scheduled_start_at "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    service_visit_event {
+        bigint visit_id PK,FK
+        integer version PK
+        bigint actor_id FK
+        varchar_20 action
+        varchar_20 state
+        timestamptz scheduled_start_at "nullable"
+        timestamptz created_at
+    }
     ticket {
         bigint id PK
         bigint vehicle_id FK
@@ -276,6 +294,9 @@ erDiagram
     app_user ||--o{ pd_consent : "user_id (RESTRICT)"
     app_user ||--o{ push_token : "user_id (CASCADE)"
     app_user ||--o{ refresh_token : "user_id (CASCADE)"
+    ticket ||--o{ service_visit : "ticket_id (RESTRICT)"
+    app_user ||--o{ service_visit_event : "actor_id (RESTRICT)"
+    service_visit ||--o{ service_visit_event : "visit_id (RESTRICT)"
     app_user |o--o{ ticket : "assigned_engineer_id (RESTRICT)"
     firmware_release |o--o{ ticket : "firmware_release_id (RESTRICT)"
     knowledge_article |o--o{ ticket : "source_article_id (SET NULL)"

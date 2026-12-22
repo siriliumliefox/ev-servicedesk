@@ -2301,8 +2301,8 @@ components:
         version: { type: integer, minimum: 1 }
         scheduled_start_at: { type: string, format: date-time, nullable: true }
         service_timezone: { type: string, enum: [Europe/Minsk] }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time, description: Время записи версии 1 сервером. }
+        updated_at: { type: string, format: date-time, description: Время записи текущей версии сервером. }
     ServiceVisitList:
       type: object
       required: [items, meta]

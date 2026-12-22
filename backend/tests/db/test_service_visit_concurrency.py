@@ -1,19 +1,21 @@
 """Visit writes serialize on the same ticket across separate PostgreSQL sessions."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
-from threading import Barrier
+from datetime import UTC, date, datetime, timedelta
+from threading import Barrier, Event
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, event, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.domain.service_visits import service
-from app.models import AppUser, ServiceVisit, ServiceVisitEvent, Ticket, Vehicle
+from app.domain.vehicles import access as vehicle_access
+from app.domain.vehicles import service as vehicle_service
+from app.models import AppUser, MaintenanceRecord, ServiceVisit, ServiceVisitEvent, Ticket, Vehicle
 from tests.db.factories import make_model, make_ticket, make_user, make_vehicle
 
 
-def test_parallel_create_and_schedule(migrated_engine):
+def test_parallel_create_and_schedule(migrated_engine, monkeypatch):
     with migrated_engine.begin() as conn:
         engineer_id = make_user(conn, "engineer")
         owner_id = make_user(conn)
@@ -58,6 +60,60 @@ def test_parallel_create_and_schedule(migrated_engine):
             ).all()
             assert [(e.version, e.action) for e in events] == [(1, "create"), (2, "schedule")]
             assert events[-1].scheduled_start_at == visit.scheduled_start_at
+
+        # Reproduce Vehicle NO KEY UPDATE held by the legacy work record while
+        # the visit already holds Ticket and is about to request Vehicle SHARE.
+        vehicle_locked = Event()
+        visit_acquired_ticket = Event()
+        actual_for_change = vehicle_access.for_change
+
+        def pause_under_vehicle_lock(db, user, vehicle_id):
+            basis = actual_for_change(db, user, vehicle_id)
+            vehicle_locked.set()
+            assert visit_acquired_ticket.wait(timeout=10)
+            return basis
+
+        def signal_visit_vehicle_query(conn, cursor, statement, params, context, executemany):
+            if "FOR SHARE OF vehicle" in statement:
+                visit_acquired_ticket.set()
+
+        monkeypatch.setattr(vehicle_access, "for_change", pause_under_vehicle_lock)
+
+        def create_work():
+            with Session(migrated_engine, expire_on_commit=False) as db:
+                user = db.get(AppUser, engineer_id)
+                record = vehicle_service.create_maintenance_record(
+                    db,
+                    user,
+                    vehicle_id,
+                    aggregate_type_code=None,
+                    performed_at=date(2026, 1, 1),
+                    mileage_at_service=0,
+                    description="Синтетическая запись ТО",
+                )
+                return record.ticket_id
+
+        def reschedule_visit():
+            assert vehicle_locked.wait(timeout=10)
+            with migrated_engine.connect() as conn:
+                event.listen(conn, "before_cursor_execute", signal_visit_vehicle_query)
+                with Session(bind=conn, expire_on_commit=False) as db:
+                    user = db.get(AppUser, engineer_id)
+                    visit = service.update(
+                        db,
+                        user,
+                        ticket_id,
+                        2,
+                        service.VisitAction.RESCHEDULE,
+                        datetime.now(UTC) + timedelta(days=3),
+                    )
+                    return visit.version
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            work = pool.submit(create_work)
+            reschedule = pool.submit(reschedule_visit)
+            assert work.result(timeout=15) == ticket_id
+            assert reschedule.result(timeout=15) == 3
     finally:
         with migrated_engine.begin() as conn:
             # Transactional DDL for synthetic fixture cleanup only (as in ticket concurrency).
@@ -81,6 +137,7 @@ def test_parallel_create_and_schedule(migrated_engine):
                 )
             )
             conn.execute(delete(ServiceVisit).where(ServiceVisit.ticket_id == ticket_id))
+            conn.execute(delete(MaintenanceRecord).where(MaintenanceRecord.ticket_id == ticket_id))
             conn.execute(delete(Ticket).where(Ticket.id == ticket_id))
             conn.execute(delete(Vehicle).where(Vehicle.id == vehicle_id))
             conn.execute(text("DELETE FROM vehicle_model WHERE id = :id"), {"id": model_id})

@@ -3,11 +3,12 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import is_db_id
 from app.core.errors import ApiError, field_error, forbidden
+from app.core.time import BUSINESS_TZ
 from app.domain.tickets import access as ticket_access
 from app.models import AppUser, ServiceVisit, ServiceVisitEvent, Ticket, Vehicle
 from app.models.enums import TicketStatus, UserRole
@@ -74,11 +75,12 @@ def _lock_writable_ticket(db: Session, user: AppUser, ticket_id: int) -> Ticket:
         raise forbidden()
     if not is_db_id(ticket_id):
         raise _not_found()
-    # Existing ticket row serializes all visit writers with ticket reassign/resolve.
+    # NO KEY UPDATE serializes writers and reassign/resolve, but does not block the
+    # KEY SHARE from a maintenance history FK insert already holding the vehicle lock.
     ticket = db.scalar(
         select(Ticket)
         .where(Ticket.id == ticket_id, Ticket.assigned_engineer_id == user.id)
-        .with_for_update(of=Ticket)
+        .with_for_update(of=Ticket, key_share=True)
         .execution_options(populate_existing=True)
     )
     if ticket is None:
@@ -105,12 +107,19 @@ def _find(db: Session, ticket_id: int) -> ServiceVisit | None:
 
 
 def _save(db: Session, user: AppUser, visit: ServiceVisit, action: str) -> ServiceVisit:
+    # Use one database clock instant after acquiring both locks, not the transaction start.
+    # Version remains the authoritative ordering, independent of clock adjustments.
+    recorded_at = db.execute(select(func.clock_timestamp())).scalar_one()
+    if action == "create":
+        visit.created_at = recorded_at
+    visit.updated_at = recorded_at
     db.flush()
     db.add(
         ServiceVisitEvent(
             visit_id=visit.id,
             version=visit.version,
             actor_id=user.id,
+            created_at=recorded_at,
             action=action,
             state=visit.state,
             scheduled_start_at=visit.scheduled_start_at,
@@ -155,9 +164,18 @@ def update(
     if target is None:
         raise ApiError(409, "VISIT_INVALID_TRANSITION", "Этот переход для этапа визита недоступен")
     if action in SCHEDULE_ACTIONS:
-        if scheduled_start_at is None or scheduled_start_at <= datetime.now(UTC):
+        if scheduled_start_at is None:
             raise field_error("scheduled_start_at", "VALIDATION_ERROR", "Укажите время в будущем")
-        visit.scheduled_start_at = scheduled_start_at.astimezone(UTC)
+        try:
+            utc_start = scheduled_start_at.astimezone(UTC)
+            utc_start.astimezone(BUSINESS_TZ)
+        except (OverflowError, ValueError):
+            raise field_error(
+                "scheduled_start_at", "VALIDATION_ERROR", "Дата выходит за допустимые пределы"
+            ) from None
+        if utc_start <= datetime.now(UTC):
+            raise field_error("scheduled_start_at", "VALIDATION_ERROR", "Укажите время в будущем")
+        visit.scheduled_start_at = utc_start
     elif scheduled_start_at is not None:
         raise field_error(
             "scheduled_start_at", "VALIDATION_ERROR", "Время допустимо только при записи"
