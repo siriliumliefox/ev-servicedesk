@@ -38,7 +38,10 @@ class _Repo extends PrototypeRepository {
   Future<List<Ticket>> tickets() async => [...await super.tickets(), second];
 
   @override
-  Future<Ticket> ticket(int ticketId) async => ticketId == second.id ? second : super.ticket(ticketId);
+  Future<Ticket> ticket(int ticketId) async {
+    if (ticketId == second.id) return second;
+    return super.ticket(ticketId);
+  }
 
   @override
   Future<Page<ServiceVisit>> serviceVisits({int page = 1}) async {
@@ -93,5 +96,32 @@ void main() {
     expect(find.byKey(const Key('visit-confirmed-time')), findsNothing);
     expect(repo.loads, greaterThan(1));
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('чат: визит к непрофильному тикету и отсутствие карточки у старого', (tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _Repo();
+    final planned = repo.visits.removeAt(0);
+    await tester.pumpWidget(EvServiceDeskApp(repository: repo, signedIn: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.descendant(of: find.byType(NavigationBar), matching: find.text('Поддержка')));
+    await _tap(tester, find.text('Обращения'));
+    await _tap(tester, find.byKey(const Key('ticket-1042')));
+    final card = find.byKey(const Key('open-ticket-service-visit'));
+    expect(card, findsNothing);
+    repo.visits.add(planned);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await _tap(tester, card);
+    expect(find.byKey(const Key('visit-confirmed-time')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byKey(const Key('ticket-1017')));
+    expect(find.text('Обращение №1017'), findsOneWidget);
+    expect(card, findsNothing);
   });
 }
