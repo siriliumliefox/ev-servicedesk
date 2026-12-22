@@ -219,3 +219,62 @@ test('ссылка на тикет: на 320 px и широком экране �
     await expect(panel).toBeHidden()
   }
 })
+
+test('визит: согласованное время и этапы не меняют статус обращения, экраны 320/1920 px', async ({ page }) => {
+  const id = forBrowser(seed.e2e_sets, 'тикеты').flow
+  const engineer = seed.engineers[0]
+  const token = await staffToken(engineer)
+  const ticket = await api<{ status: string; assigned_engineer_id: number | null }>('GET', `/tickets/${id}`, token)
+  // После первого сценария этот синтетический тикет решён. При отдельном запуске он ещё в очереди.
+  await signIn(page, engineer)
+  await card(page, id).click()
+  const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
+  if (ticket.assigned_engineer_id === null) await panel.getByRole('button', { name: 'Взять в работу' }).click()
+  else if (ticket.status === 'resolved' || ticket.status === 'waiting_vendor') {
+    await panel.getByRole('button', { name: 'Вернуть в работу' }).click()
+  }
+
+  await page.setViewportSize({ width: 320, height: 900 })
+  await panel.getByText('Визит в сервис — не создан', { exact: true }).click()
+  const visit = panel.getByRole('region', { name: 'Карточка визита' })
+  await visit.getByRole('button', { name: 'Создать карточку визита' }).click()
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Minsk', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(Date.now() + 72 * 3600_000)).replace(' ', 'T')
+  await visit.getByLabel('Согласованное время (Europe/Minsk)').fill(date)
+  const confirm = visit.getByRole('button', { name: 'Подтвердить согласованное время' })
+  await expect(confirm).toBeDisabled()
+  await visit.getByLabel('Дата и время согласованы с клиентом').check()
+  await confirm.click()
+  await expect(visit.getByText(`Согласованное время: ${date.replace('T', ' ')} (Europe/Minsk)`)).toBeVisible()
+
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const control of [
+      visit.getByRole('button', { name: 'Автомобиль принят' }),
+      visit.getByRole('button', { name: 'Отменить визит' }),
+      panel.getByRole('button', { name: 'Закрыть карточку тикета' }),
+      panel.getByLabel('Ответ клиенту'),
+    ]) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport({ ratio: 0.9 })
+      const box = (await control.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+
+  for (const [label, state] of [
+    ['Автомобиль принят', 'arrived'], ['Начать работы', 'in_service'],
+    ['Готов к выдаче', 'ready_for_pickup'], ['Завершить визит', 'completed'],
+  ]) {
+    await visit.getByRole('button', { name: label, exact: true }).click()
+    await expect.poll(async () =>
+      (await api<{ state: string }>('GET', `/tickets/${id}/visit`, seed.client.access_token)).state,
+    ).toBe(state)
+  }
+  await expect(visit.getByRole('status')).toHaveText('Визит завершён')
+  expect((await api<{ status: string }>('GET', `/tickets/${id}`, token)).status).toBe('in_progress')
+})

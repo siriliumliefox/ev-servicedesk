@@ -18,6 +18,8 @@ export const ERROR_TEXTS: Readonly<Record<string, string>> = {
   INTERNAL_ERROR: "Сбой на сервере. Повторите попытку позже.",
   STAFF_PASSWORD_LOGIN: "Вход по паролю — только для сотрудников.",
   TICKET_ALREADY_CLAIMED: "Тикет уже взял в работу другой инженер.",
+  VISIT_VERSION_STALE: "Карточка визита изменилась. Проверьте текущий этап и повторите действие.",
+  VISIT_INVALID_TRANSITION: "Этот переход для этапа визита недоступен. Проверьте текущий этап.",
   INVALID_STATUS_TRANSITION: "Такой переход статуса недоступен — данные тикета обновлены.",
   TICKET_RESOLVED: "Тикет решён — чтобы написать клиенту, верните его в работу.",
   ASSIGNEE_NOT_ENGINEER: "Назначить можно только активного инженера.",
@@ -75,6 +77,7 @@ const FALLBACK = "Что-то пошло не так. Повторите поп�
 const FIELD_TEXTS: Readonly<Record<string, string>> = {
   password: WEAK_PASSWORD_TEXT,
   new_password: WEAK_PASSWORD_TEXT,
+  scheduled_start_at: "Укажите согласованное время в будущем (Europe/Minsk).",
   content: "Проверьте текст статьи: только Markdown без HTML-тегов, не длиннее 50 000 символов.",
 };
 
