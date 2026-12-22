@@ -201,7 +201,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('submit-ticket'));
-    await tester.scrollUntilVisible(submit, 200);
+    final formList = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(submit, 200, scrollable: formList);
     await _tap(tester, submit);
     final id = repo.created!.id;
     final notice = find.byKey(const Key('chat-notice'));
