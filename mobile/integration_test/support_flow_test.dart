@@ -48,8 +48,9 @@ class _JpegSource implements AttachmentSource {
 String _errorKind(Object? error) => switch (error) {
       ApiException(:final code) when RegExp(r'^[A-Z][A-Z0-9_]{0,40}$').hasMatch(code) => code,
       ApiException() => 'ApiException',
-      OfflineException(:final kind, :final socketCode) =>
-        'OfflineException(${kind?.name ?? 'unknown'}, errno=${socketCode ?? 'none'})',
+      OfflineException(:final kind, :final socketCode, :final phase, :final clientReason) =>
+        'OfflineException(${kind?.name ?? 'unknown'}, errno=${socketCode ?? 'none'}, '
+            'phase=${phase?.name ?? 'none'}, reason=${clientReason?.name ?? 'none'})',
       null => 'нет причины',
       _ => error.runtimeType.toString(),
     };

@@ -181,18 +181,35 @@ class ApiClient {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.bodyBytes = utf8.encode(jsonEncode(body));
     }
+    var phase = OfflinePhase.headers;
     try {
-      return await http.Response.fromStream(await _http.send(request).timeout(timeout)).timeout(timeout);
+      final response = await _http.send(request).timeout(timeout);
+      phase = OfflinePhase.body;
+      return await http.Response.fromStream(response).timeout(timeout);
     } on TimeoutException {
       throw const OfflineException(kind: OfflineKind.timeout);
     } on SocketException catch (error) {
       throw OfflineException(kind: OfflineKind.socket, socketCode: error.osError?.errorCode);
     } on IOException {
       throw const OfflineException(kind: OfflineKind.io);
-    } on http.ClientException {
-      throw const OfflineException(kind: OfflineKind.client);
+    } on http.ClientException catch (error) {
+      throw OfflineException(kind: OfflineKind.client, phase: phase, clientReason: _clientReason(error));
     }
   }
+
+  // package:http may wrap HttpException at either stage; match only fixed SDK
+  // messages. No raw message, request address or exception survives this boundary.
+  static OfflineClientReason _clientReason(http.ClientException error) => switch (error.message) {
+        'Connection closed before full header was received' ||
+        'Connection closed before response was received' ||
+        'Connection closed before data was received' =>
+          OfflineClientReason.closedBeforeHeaders,
+        'Connection closed before full body was received' ||
+        'Connection closed while receiving data' =>
+          OfflineClientReason.closedDuringBody,
+        'HTTP request failed. Client is already closed.' => OfflineClientReason.clientClosed,
+        _ => OfflineClientReason.other,
+      };
 
   Object? _decode(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) throw _error(response);

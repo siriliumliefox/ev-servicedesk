@@ -6,11 +6,18 @@ import 'ticket_live.dart';
 
 enum OfflineKind { timeout, socket, io, client }
 
+enum OfflinePhase { headers, body }
+
+/// Fixed transport classifications. Never retain the exception's message or URI.
+enum OfflineClientReason { closedBeforeHeaders, closedDuringBody, clientClosed, other }
+
 /// Нет сети / сервер недоступен — экран показывает состояние ошибки с «Повторить».
 class OfflineException implements Exception {
-  const OfflineException({this.kind, this.socketCode});
+  const OfflineException({this.kind, this.socketCode, this.phase, this.clientReason});
 
   final OfflineKind? kind;
+  final OfflinePhase? phase;
+  final OfflineClientReason? clientReason;
 
   /// Числовой код ОС, без адреса, URL и исходного сообщения.
   final int? socketCode;
