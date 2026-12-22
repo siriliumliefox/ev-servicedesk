@@ -10,12 +10,21 @@ import '../../ui/states.dart';
 
 /// «Показать ещё» догружает следующую страницу; ошибка догрузки не стирает загруженное.
 class MaintenanceHistory extends StatefulWidget {
-  const MaintenanceHistory({super.key, required this.vehicleId, required this.empty, this.aggregateTypeCode});
+  const MaintenanceHistory({
+    super.key,
+    required this.vehicleId,
+    required this.empty,
+    this.aggregateTypeCode,
+    this.aggregateNames,
+  });
 
   final int vehicleId;
 
   /// null — вся история авто.
   final String? aggregateTypeCode;
+
+  /// Имена агрегатов выбранного авто; null сохраняет прежний вид в карточке агрегата.
+  final Map<String, String>? aggregateNames;
 
   /// Записей нет.
   final Widget empty;
@@ -81,10 +90,12 @@ class _MaintenanceHistoryState extends State<MaintenanceHistory> {
                 ListTile(
                   key: Key('record-${r.id}'),
                   leading: Icon(r.kind == MaintenanceKind.replacement ? Icons.autorenew : Icons.build_circle_outlined),
-                  title: Text(formatDate(r.performedAt)),
-                  subtitle: Text(
-                    [r.kind.label, formatKm(r.mileageAtService), if (r.description != null) r.description!].join(' · '),
-                  ),
+                  title: Text(widget.aggregateNames == null ? formatDate(r.performedAt) : _actionTitle(r)),
+                  subtitle: widget.aggregateNames == null
+                      ? Text(
+                          [r.kind.label, formatKm(r.mileageAtService), if (r.description != null) r.description!].join(' · '),
+                        )
+                      : _passportDetails(r),
                 ),
               ],
             ],
@@ -104,6 +115,23 @@ class _MaintenanceHistoryState extends State<MaintenanceHistory> {
               child: _loading ? const ButtonProgress() : Text(_error == null ? 'Показать ещё' : 'Повторить'),
             ),
           ),
+      ],
+    );
+  }
+
+  String _actionTitle(MaintenanceRecord record) {
+    final name = widget.aggregateNames?[record.aggregateTypeCode]?.trim();
+    return name == null || name.isEmpty ? record.kind.label : '${record.kind.label} · $name';
+  }
+
+  Widget _passportDetails(MaintenanceRecord record) {
+    final note = record.description?.trim();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${formatDate(record.performedAt)} · ${formatKm(record.mileageAtService)}'),
+        if (note != null && note.isNotEmpty) Text(note),
       ],
     );
   }

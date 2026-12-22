@@ -81,6 +81,7 @@ void main() {
     expect(inRow(known, '${formatDate(DateTime(2026, 12, 20))} · ${formatKm(10001)}'), findsOneWidget);
     expect(inRow(known, 'Проверили работу'), findsOneWidget);
     expect(inRow(unknown, 'Работа'), findsOneWidget);
+    expect(find.descendant(of: unknown, matching: find.byType(Text)), findsNWidgets(2));
     expect(find.textContaining('retired_code'), findsNothing);
 
     await tester.scrollUntilVisible(more, 150, scrollable: historyScroll());

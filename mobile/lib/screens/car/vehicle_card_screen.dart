@@ -10,9 +10,10 @@ import '../../ui/states.dart';
 import 'maintenance_history.dart';
 
 class VehicleCardScreen extends StatelessWidget {
-  const VehicleCardScreen({super.key, required this.vehicleId});
+  const VehicleCardScreen({super.key, required this.vehicleId, this.aggregateNames = const {}});
 
   final int vehicleId;
+  final Map<String, String> aggregateNames;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +69,7 @@ class VehicleCardScreen extends StatelessWidget {
           MaintenanceHistory(
             key: ValueKey((vehicle.id, app.revision)),
             vehicleId: vehicle.id,
+            aggregateNames: aggregateNames,
             empty: const EmptyState(
               icon: Icons.history,
               title: 'Работ пока не было',
