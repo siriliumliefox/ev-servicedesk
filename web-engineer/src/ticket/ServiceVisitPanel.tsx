@@ -37,8 +37,10 @@ export function ServiceVisitPanel({
   const [refreshError, setRefreshError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState('')
-  const [agreed, setAgreed] = useState(false)
-  const [cancel, setCancel] = useState(false)
+  const [agreedVersion, setAgreedVersion] = useState<number | null>(null)
+  const [cancelVersion, setCancelVersion] = useState<number | null>(null)
+  const [changed, setChanged] = useState(false)
+  const currentVersion = useRef<number | null>(null)
   const sequence = useRef(0)
   const writing = useRef(false)
   const hasVisit = useRef(false)
@@ -50,6 +52,13 @@ export function ServiceVisitPanel({
       const current = await repo.getServiceVisit(ticketId)
       if (sequence.current !== id) return
       hasVisit.current = true
+      // Подтверждение относится к той версии, которую видел инженер.
+      if (currentVersion.current !== null && currentVersion.current !== current.version) {
+        setAgreedVersion(null)
+        setCancelVersion(null)
+        setChanged(true)
+      }
+      currentVersion.current = current.version
       setVisit(current)
       setRefreshError(null)
     } catch (e) {
@@ -58,6 +67,8 @@ export function ServiceVisitPanel({
         setVisit(null)
         setRefreshError(null)
       } else {
+        setAgreedVersion(null)
+        setCancelVersion(null)
         if (e instanceof ApiError && (e.status === 403 || e.status === 404)) setVisit(undefined)
         setRefreshError(e)
       }
@@ -78,11 +89,14 @@ export function ServiceVisitPanel({
 
   const run = async (action: VisitAction | 'ensure', agreedTime?: string) => {
     if (!editable || writing.current || refreshError) return
-    if (action !== 'ensure' && !visit) return
+    if (action !== 'ensure' && (!visit || visit.version !== currentVersion.current)) return
+    if ((action === 'schedule' || action === 'reschedule') && agreedVersion !== visit?.version) return
+    if (action === 'cancel' && cancelVersion !== visit?.version) return
     writing.current = true
     ++sequence.current
     setBusy(true)
     setError(null)
+    setChanged(false)
     let refresh = false
     try {
       const next = action === 'ensure'
@@ -92,15 +106,16 @@ export function ServiceVisitPanel({
             ...(agreedTime ? { scheduled_start_at: agreedTime } : {}),
           })
       hasVisit.current = true
+      currentVersion.current = next.version
       setVisit(next)
       if (agreedTime) setDraft('')
-      setAgreed(false)
-      setCancel(false)
+      setAgreedVersion(null)
+      setCancelVersion(null)
     } catch (e) {
       setError(e)
-      setCancel(false)
+      setCancelVersion(null)
       // Не отправляем старую версию повторно автоматически. Введённую дату сохраняем.
-      setAgreed(false)
+      setAgreedVersion(null)
       refresh = e instanceof ApiError && (e.status === 409 || e.status === 403 || e.status === 404)
       if (refresh) setRefreshError(e)
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
@@ -114,6 +129,8 @@ export function ServiceVisitPanel({
   }
 
   const scheduledInput = minskInstant(draft)
+  const agreed = visit != null && agreedVersion === visit.version
+  const cancel = visit != null && cancelVersion === visit.version
   const scheduling = visit?.state === 'pending' || visit?.state === 'scheduled'
   const next = visit && NEXT[visit.state]
   const disabled = !editable || busy || refreshError != null
@@ -133,6 +150,7 @@ export function ServiceVisitPanel({
           )}
         </div>
         {refreshError != null && <p className="text-body-sm text-fg-muted">Данные визита не актуальны. Обновите карточку.</p>}
+        {changed && <p aria-live="polite" className="text-body-sm text-fg-muted">Карточка визита обновилась. Проверьте новые данные и подтвердите действие заново; введённое время сохранено.</p>}
         <InlineError error={refreshError !== error ? refreshError : null} />
         <InlineError error={error} />
         {visit === undefined && !refreshError && <p role="status">Загрузка визита…</p>}
@@ -161,10 +179,10 @@ export function ServiceVisitPanel({
                 {blocked && <p>Клиент заблокирован и не увидит карточку до разблокировки. Подтверждайте только фактически согласованное время.</p>}
                 <TextField label={visit.state === 'scheduled' ? 'Новое согласованное время (Europe/Minsk)' : 'Согласованное время (Europe/Minsk)'}
                   type="datetime-local" value={draft} disabled={disabled}
-                  onChange={(e) => { setDraft(e.target.value); setAgreed(false) }} />
+                  onChange={(e) => { setDraft(e.target.value); setAgreedVersion(null) }} />
                 <label className="flex min-w-0 items-start gap-2 text-body-sm">
                   <input type="checkbox" checked={agreed} disabled={disabled}
-                    onChange={(e) => setAgreed(e.target.checked)} />
+                    onChange={(e) => { setAgreedVersion(e.target.checked ? visit.version : null); if (e.target.checked) setChanged(false) }} />
                   Дата и время согласованы с клиентом
                 </label>
                 <Button disabled={disabled || !scheduledInput || !agreed}
@@ -176,14 +194,14 @@ export function ServiceVisitPanel({
             {editable && (
               <div className="flex flex-wrap gap-2">
                 {next && <Button disabled={disabled} onClick={() => void run(next.action)}>{next.label}</Button>}
-                {scheduling && <Button variant="secondary" disabled={disabled} onClick={() => setCancel(true)}>Отменить визит</Button>}
+                {scheduling && <Button variant="secondary" disabled={disabled} onClick={() => { setCancelVersion(visit.version); setChanged(false) }}>Отменить визит</Button>}
               </div>
             )}
           </>
         )}
         {cancel && editable && (
           <ConfirmDialog title="Отменить визит?" confirmLabel="Отменить визит" confirmVariant="danger"
-            busy={busy} onCancel={() => { if (!busy) setCancel(false) }} onConfirm={() => void run('cancel')}>
+            busy={busy} onCancel={() => { if (!busy) setCancelVersion(null) }} onConfirm={() => void run('cancel')}>
             <p>Этап станет «Визит отменён». Возобновить отменённый визит нельзя; обращение и чат сохранятся.</p>
           </ConfirmDialog>
         )}

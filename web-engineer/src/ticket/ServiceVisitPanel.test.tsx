@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PrototypeRepository } from '@ev-servicedesk/web-shared'
@@ -65,6 +65,52 @@ describe('карточка визита', () => {
     expect(time).toHaveValue('2026-10-14T11:00')
     expect(visit.getByLabelText('Дата и время согласованы с клиентом')).not.toBeChecked()
     expect((await repo.getServiceVisit(1042)).version).toBe(3)
+  })
+
+  it.each(['agreement', 'cancel'] as const)('опрос новой версии требует повторного подтверждения: %s', async (approval) => {
+    const { repo, user, open } = setup()
+    const initial = await repo.ensureServiceVisit(1042)
+    const scheduled = await repo.updateServiceVisit(1042, { version: initial.version, action: 'schedule', scheduled_start_at: '2026-10-12T07:00:00Z' })
+    const interval = vi.spyOn(window, 'setInterval')
+    try {
+      const panel = await open(1042)
+      await user.click(await panel.findByText(/Визит в сервис — Время согласовано/))
+      const visit = within(panel.getByRole('region', { name: 'Карточка визита' }))
+      const time = visit.getByLabelText('Новое согласованное время (Europe/Minsk)')
+      fireEvent.change(time, { target: { value: '2026-10-14T11:00' } })
+      if (approval === 'agreement') {
+        await user.click(visit.getByLabelText('Дата и время согласованы с клиентом'))
+        expect(visit.getByRole('button', { name: 'Сохранить согласованный перенос' })).toBeEnabled()
+      } else {
+        await user.click(visit.getByRole('button', { name: 'Отменить визит' }))
+        expect(screen.getByRole('dialog', { name: 'Отменить визит?' })).toBeInTheDocument()
+      }
+      const updated = await repo.updateServiceVisit(1042, { version: scheduled.version, action: 'reschedule', scheduled_start_at: '2026-10-13T07:00:00Z' })
+      const write = vi.spyOn(repo, 'updateServiceVisit')
+      const tick = interval.mock.calls.find(([, delay]) => delay === 30_000)?.[0]
+      expect(typeof tick).toBe('function')
+      await act(async () => { (tick as () => void)() })
+      expect(await visit.findByText(/Согласованное время: 2026-10-13 10:00/)).toBeInTheDocument()
+      expect(visit.getByText(/Карточка визита обновилась/)).toBeInTheDocument()
+      expect(time).toHaveValue('2026-10-14T11:00')
+      expect(visit.getByLabelText('Дата и время согласованы с клиентом')).not.toBeChecked()
+      expect(screen.queryByRole('dialog', { name: 'Отменить визит?' })).toBeNull()
+      await user.click(visit.getByRole('button', { name: 'Сохранить согласованный перенос' }))
+      expect(write).not.toHaveBeenCalled()
+      if (approval === 'agreement') {
+        await user.click(visit.getByLabelText('Дата и время согласованы с клиентом'))
+        await user.click(visit.getByRole('button', { name: 'Сохранить согласованный перенос' }))
+        expect(write).toHaveBeenCalledExactlyOnceWith(1042, { version: updated.version, action: 'reschedule', scheduled_start_at: '2026-10-14T08:00:00.000Z' })
+      } else {
+        await user.click(visit.getByRole('button', { name: 'Отменить визит' }))
+        const dialog = within(screen.getByRole('dialog', { name: 'Отменить визит?' }))
+        expect(write).not.toHaveBeenCalled()
+        await user.click(dialog.getByRole('button', { name: 'Отменить визит' }))
+        expect(write).toHaveBeenCalledExactlyOnceWith(1042, { version: updated.version, action: 'cancel' })
+      }
+    } finally {
+      interval.mockRestore()
+    }
   })
 
   it('в очереди и чужом тикете не запрашивает карточку, после claim появляется действие', async () => {
