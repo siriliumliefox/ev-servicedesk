@@ -55,21 +55,106 @@ class LearningScreen extends StatelessWidget {
                 title: 'Инструкций для этой модели пока нет',
                 message: 'Мы готовим материалы — пришлём уведомление, когда они появятся',
               ),
-              builder: (context, items, reload) => RefreshIndicator(
-                onRefresh: reload,
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(EvSpace.s4),
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: EvSpace.s3),
-                  itemBuilder: (context, i) => ArticleCard(
-                    article: items[i],
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => ArticleScreen(article: items[i]),
-                    )),
-                  ),
-                ),
+              builder: (context, items, reload) => SearchableArticles(
+                articles: items,
+                reload: reload,
+                label: 'Поиск по инструкциям',
+                onOpen: (article) => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ArticleScreen(article: article),
+                )),
               ),
             ),
+    );
+  }
+}
+
+/// Локальный поиск: только материалы, уже полученные для этого экрана и модели.
+class SearchableArticles extends StatefulWidget {
+  const SearchableArticles({
+    super.key,
+    required this.articles,
+    required this.reload,
+    required this.label,
+    required this.onOpen,
+    this.icon = Icons.article_outlined,
+    this.intro,
+    this.padding = const EdgeInsets.all(EvSpace.s4),
+  });
+
+  final List<KnowledgeArticle> articles;
+  final Future<void> Function() reload;
+  final String label;
+  final ValueChanged<KnowledgeArticle> onOpen;
+  final IconData icon;
+  final Widget? intro;
+  final EdgeInsets padding;
+
+  @override
+  State<SearchableArticles> createState() => _SearchableArticlesState();
+}
+
+class _SearchableArticlesState extends State<SearchableArticles> {
+  final _query = TextEditingController();
+
+  static String _normalize(String value) => value.toLowerCase().replaceAll('ё', 'е');
+  static String _contentText(String markdown) =>
+      markdown.replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!);
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final terms = _normalize(_query.text).trim().split(RegExp(r'\s+')).where((term) => term.isNotEmpty).toList();
+    final matches = terms.isEmpty
+        ? widget.articles
+        : widget.articles.where((article) {
+            final haystack = _normalize([article.title, _contentText(article.content)].join(' '));
+            return terms.every((term) => haystack.contains(term));
+          }).toList();
+    final headerCount = widget.intro == null ? 1 : 2;
+    return RefreshIndicator(
+      onRefresh: widget.reload,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: widget.padding,
+        itemCount: headerCount + (matches.isEmpty ? 1 : matches.length),
+        separatorBuilder: (_, __) => const SizedBox(height: EvSpace.s3),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return TextField(
+              key: const Key('knowledge-search'),
+              controller: _query,
+              onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: widget.label,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Очистить поиск',
+                        onPressed: () => setState(_query.clear),
+                        icon: const Icon(Icons.clear),
+                      ),
+              ),
+            );
+          }
+          if (index == 1 && widget.intro != null) return widget.intro!;
+          if (matches.isEmpty) {
+            return const EmptyState(
+              icon: Icons.search_off,
+              title: 'Ничего не найдено',
+              message: 'Попробуйте другие слова или очистите поиск',
+            );
+          }
+          final article = matches[index - headerCount];
+          return ArticleCard(article: article, icon: widget.icon, onTap: () => widget.onOpen(article));
+        },
+      ),
     );
   }
 }

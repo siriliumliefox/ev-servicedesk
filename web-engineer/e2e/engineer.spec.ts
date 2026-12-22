@@ -152,3 +152,44 @@ test('карточка авто из тикета: модель, прошивк�
   const history = panel.getByRole('region', { name: 'История ТО' })
   await expect(history.getByRole('listitem').filter({ hasText: seed.client.aggregate_name }).first()).toBeVisible()
 })
+
+test('ссылка на тикет: на 320 px и широком экране копируется точный маршрут', async ({ page }) => {
+  const id = forBrowser(seed.e2e_sets, 'тикеты').flow
+  // Буфер обмена заменён локальной заглушкой, чтобы не читать и не изменять реальный буфер браузера.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          (window as Window & { copiedTicketLink?: string }).copiedTicketLink = value
+        },
+      },
+    })
+  })
+  await signIn(page, seed.engineers[0])
+
+  const base = new URL(page.url())
+  base.search = ''
+  base.hash = `/tickets/${id}`
+  const expected = base.href
+  const withQuery = new URL(expected)
+  withQuery.searchParams.set('test', 'not-part-of-link')
+
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(withQuery.href)
+    const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
+    const copy = panel.getByRole('button', { name: 'Копировать ссылку', exact: true })
+    const close = panel.getByRole('button', { name: 'Закрыть карточку тикета' })
+
+    await expect(copy).toBeInViewport({ ratio: 0.95 })
+    await expect(close).toBeInViewport({ ratio: 0.95 })
+    await copy.click()
+    await expect.poll(() =>
+      page.evaluate(() => (window as Window & { copiedTicketLink?: string }).copiedTicketLink),
+    ).toBe(expected)
+    await expect(page.getByText('Ссылка на тикет скопирована')).toBeVisible()
+    await close.click()
+    await expect(panel).toBeHidden()
+  }
+})
