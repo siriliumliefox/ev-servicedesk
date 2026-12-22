@@ -3,6 +3,7 @@
 import 'api/error_text.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'service_visit.dart';
 import 'ticket_live.dart';
 
 /// Набор авто на аккаунте для ревью прототипа.
@@ -16,7 +17,7 @@ enum AccountScenario {
   final String label;
 }
 
-class PrototypeRepository implements ClientRepository {
+class PrototypeRepository implements ClientRepository, ServiceVisitRepository {
   PrototypeRepository({
     this.latency = const Duration(milliseconds: 350),
     AccountScenario account = AccountScenario.multiple,
@@ -228,6 +229,13 @@ class PrototypeRepository implements ClientRepository {
         if (key != null) _createdByKey['${draft.vehicleId}:$key'] = ticket;
         return ticket;
       });
+
+  @override
+  Future<Page<ServiceVisit>> serviceVisits({int page = 1}) =>
+      _call(() => Page<ServiceVisit>(items: const [], page: page, totalPages: 1));
+
+  @override
+  Future<ServiceVisit?> serviceVisit(int ticketId) => _call(() => null);
 
   @override
   Future<Ticket> ticket(int ticketId) => _call(() => _tickets.firstWhere((t) => t.id == ticketId));
