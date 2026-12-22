@@ -40,6 +40,7 @@ class _Repo extends PrototypeRepository {
   @override
   Future<Ticket> ticket(int ticketId) async {
     if (ticketId == second.id) return second;
+    if (ticketId == 202 || ticketId == 203) throw const ApiException('NOT_FOUND', 'Нет обращения');
     return super.ticket(ticketId);
   }
 
@@ -67,6 +68,14 @@ void main() {
     expect(_visit(1, ServiceVisitState.pending).confirmedMinskTime, isNull);
     expect(_visit(1, ServiceVisitState.cancelled).confirmedMinskTime, isNull);
     expect(_visit(1, ServiceVisitState.unknown).confirmedMinskTime, isNull);
+    ServiceVisit parse(String time) => ServiceVisit.fromJson({
+          'ticket_id': 1,
+          'state': 'scheduled',
+          'service_timezone': 'Europe/Minsk',
+          'scheduled_start_at': time,
+        });
+    expect(parse('2027-01-10T23:15:00Z').confirmedMinskTime, DateTime.utc(2027, 1, 11, 2, 15));
+    expect(parse('2027-01-10T23:15:00').confirmedMinskTime, isNull);
   });
 
   testWidgets('гараж: визиты, повтор после ошибки, реальное время и возврат на 320 px', (tester) async {
@@ -91,7 +100,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tap(tester, find.byKey(const Key('service-visit-201')));
-    expect(find.text('Zeekr 001'), findsOneWidget);
+    expect(find.textContaining('Zeekr 001 ·'), findsOneWidget);
     expect(find.text('Дата и время ещё не согласованы.'), findsOneWidget);
     expect(find.byKey(const Key('visit-confirmed-time')), findsNothing);
     expect(repo.loads, greaterThan(1));
