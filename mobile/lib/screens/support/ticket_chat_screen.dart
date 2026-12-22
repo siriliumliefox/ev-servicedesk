@@ -5,7 +5,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';
@@ -18,6 +17,8 @@ import '../../ui/info_note.dart';
 import '../../ui/states.dart';
 import 'attachment_tray.dart';
 import 'support_screen.dart';
+import 'ticket_attachment_view.dart';
+import 'ticket_media_screen.dart';
 import 'service_visit_screen.dart';
 
 class TicketChatScreen extends StatefulWidget {
@@ -301,6 +302,17 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (_loaded)
+            IconButton(
+              key: const Key('open-ticket-media'),
+              tooltip: 'Фото и видео',
+              icon: const Icon(Icons.perm_media_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => TicketMediaScreen(ticketId: widget.ticket.id),
+              )),
+            ),
+        ],
         bottom: _loaded
             ? PreferredSize(
                 preferredSize: const Size.fromHeight(kMinInteractiveDimension),
@@ -535,7 +547,7 @@ class _Bubble extends StatelessWidget {
               for (final a in message.attachments)
                 Padding(
                   padding: const EdgeInsets.only(top: EvSpace.s2),
-                  child: _AttachmentView(attachment: a, color: muted),
+                  child: TicketAttachmentView(attachment: a, color: muted),
                 ),
               const SizedBox(height: EvSpace.s1),
               Text(formatDateTime(message.createdAt), style: text.bodySmall?.copyWith(color: muted)),
@@ -547,68 +559,3 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// Фото — миниатюра (нажатие — на весь экран), видео — открывается в системном плеере. Ссылка действует
-/// 15 минут: устаревшая обновится, когда переписка перечитается (возврат в приложение, повторное открытие).
-class _AttachmentView extends StatelessWidget {
-  const _AttachmentView({required this.attachment, required this.color});
-
-  final TicketAttachment attachment;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = attachment.url;
-    final photo = attachment.fileType == AttachmentType.photo;
-    final label = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(photo ? Icons.image_outlined : Icons.play_circle_outline, size: EvSize.iconMd, color: color),
-        const SizedBox(width: EvSpace.s1),
-        Flexible(
-          child: Text(photo ? 'Фото' : 'Видео', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color)),
-        ),
-      ],
-    );
-    if (url == null) return label; // прототип: файла нет
-    if (!photo) {
-      return InkWell(
-        onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-        child: Semantics(button: true, label: 'Открыть видео', child: label),
-      );
-    }
-    return Semantics(
-      button: true,
-      label: 'Открыть фото',
-      child: GestureDetector(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _PhotoScreen(url: url))),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.all(Radius.circular(EvRadius.md)),
-          child: Image.network(
-            url,
-            height: 160,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => label,
-            loadingBuilder: (_, child, progress) => progress == null
-                ? child
-                : const SizedBox(height: 160, width: 120, child: Center(child: CircularProgressIndicator())),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PhotoScreen extends StatelessWidget {
-  const _PhotoScreen({required this.url});
-
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
-      body: InteractiveViewer(child: Center(child: Image.network(url))),
-    );
-  }
-}
