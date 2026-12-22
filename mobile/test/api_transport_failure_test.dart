@@ -92,4 +92,107 @@ void main() {
     await expectLater(api.send('GET', '/test', auth: false), _offline(OfflineKind.timeout));
     stalled.complete(http.Response('{}', 200));
   });
+
+  const droppedHeaders = 'Connection closed before full header was received';
+
+  Future<ApiClient> signedIn(http.Client client) async {
+    final api = _api(client);
+    await api.startSession({'access_token': 'access-test', 'refresh_token': 'refresh-test'});
+    return api;
+  }
+
+  test('дерево: точный GET повторяется один раз с прежним query и токеном', () async {
+    var count = 0;
+    final api = await signedIn(MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/v1/knowledge-articles/19/decision-tree');
+      expect(request.url.queryParameters, {'page_size': '50'});
+      expect(request.headers['Authorization'], 'Bearer access-test');
+      if (++count == 1) throw http.ClientException(droppedHeaders);
+      return http.Response('{"items":[]}', 200);
+    }));
+    expect(await api.getDecisionTree(19, pageSize: 50), {'items': []});
+    expect(count, 2);
+  });
+
+  test('дерево: второй обрыв отправляется на экран без третьей попытки', () async {
+    var count = 0;
+    final api = await signedIn(MockClient((_) async {
+      count++;
+      throw http.ClientException(droppedHeaders);
+    }));
+    await expectLater(api.getDecisionTree(19, pageSize: 50),
+        _offline(OfflineKind.client, phase: OfflinePhase.headers, reason: OfflineClientReason.closedBeforeHeaders));
+    expect(count, 2);
+  });
+
+  test('дерево: неизвестный сбой и обрыв тела не повторяются', () async {
+    for (final (message, phase, reason) in [
+      ('unknown', OfflinePhase.headers, OfflineClientReason.other),
+      ('Connection closed before full body was received', OfflinePhase.body, OfflineClientReason.closedDuringBody),
+    ]) {
+      var count = 0;
+      final api = await signedIn(_StreamClient(() async {
+        count++;
+        final error = http.ClientException(message);
+        if (phase == OfflinePhase.headers) throw error;
+        return http.StreamedResponse(Stream<List<int>>.error(error), 200);
+      }));
+      await expectLater(api.getDecisionTree(19, pageSize: 50),
+          _offline(OfflineKind.client, phase: phase, reason: reason));
+      expect(count, 1);
+    }
+  });
+
+  test('обычный GET и запись не повторяются при таком обрыве', () async {
+    for (final method in ['GET', 'POST']) {
+      var count = 0;
+      final api = await signedIn(MockClient((request) async {
+        expect(request.method, method);
+        count++;
+        throw http.ClientException(droppedHeaders);
+      }));
+      await expectLater(api.send(method, '/unrelated'),
+          _offline(OfflineKind.client, phase: OfflinePhase.headers, reason: OfflineClientReason.closedBeforeHeaders));
+      expect(count, 1);
+    }
+  });
+
+  test('дерево: транспортный повтор не сбрасывается после 401 и refresh', () async {
+    final methods = <String>[];
+    final api = await signedIn(MockClient((request) async {
+      methods.add(request.method);
+      if (request.method == 'POST') {
+        expect(request.url.path, '/v1/auth/refresh');
+        return http.Response('{"access_token":"new-access","refresh_token":"new-refresh"}', 200);
+      }
+      if (methods.length == 2) return http.Response('{}', 401);
+      throw http.ClientException(droppedHeaders);
+    }));
+    await expectLater(api.getDecisionTree(19, pageSize: 50),
+        _offline(OfflineKind.client, phase: OfflinePhase.headers, reason: OfflineClientReason.closedBeforeHeaders));
+    expect(methods, ['GET', 'GET', 'POST', 'GET']);
+  });
+
+  test('дерево: POST refresh не повторяется ни при первом входе, ни после 401', () async {
+    for (final coldStart in [true, false]) {
+      final methods = <String>[];
+      final client = MockClient((request) async {
+        methods.add(request.method);
+        if (request.method == 'GET') return http.Response('{}', 401);
+        expect(request.url.path, '/v1/auth/refresh');
+        throw http.ClientException(droppedHeaders);
+      });
+      final api = coldStart
+          ? ApiClient(
+              baseUrl: Uri.parse('https://api.example.test'),
+              tokens: MemoryTokenStore('refresh-test'),
+              httpClient: client,
+            )
+          : await signedIn(client);
+      await expectLater(api.getDecisionTree(19, pageSize: 50),
+          _offline(OfflineKind.client, phase: OfflinePhase.headers, reason: OfflineClientReason.closedBeforeHeaders));
+      expect(methods, coldStart ? ['POST'] : ['GET', 'POST']);
+    }
+  });
 }

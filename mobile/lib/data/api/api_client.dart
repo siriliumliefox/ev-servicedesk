@@ -55,6 +55,14 @@ class ApiClient {
 
   Future<Object?> get(String path, {Map<String, Object?>? query}) => send('GET', path, query: query);
 
+  /// Read-only diagnostic tree: a connection closed before headers gets one fresh request.
+  Future<Object?> getDecisionTree(int articleId, {required int pageSize}) => _send(
+        'GET',
+        '/knowledge-articles/$articleId/decision-tree',
+        query: {'page_size': pageSize},
+        retryClosedRead: true,
+      );
+
   Future<Object?> post(String path, {Object? body, bool auth = true}) => send('POST', path, body: body, auth: auth);
 
   Future<Object?> patch(String path, {Object? body}) => send('PATCH', path, body: body);
@@ -63,13 +71,35 @@ class ApiClient {
 
   /// Запрос с авторизацией: на 401 — обновление токена и один повтор; повторный 401 завершает сессию.
   Future<Object?> send(String method, String path,
-      {Object? body, Map<String, Object?>? query, bool auth = true}) async {
+      {Object? body, Map<String, Object?>? query, bool auth = true}) =>
+      _send(method, path, body: body, query: query, auth: auth);
+
+  Future<Object?> _send(String method, String path,
+      {Object? body, Map<String, Object?>? query, bool auth = true, bool retryClosedRead = false}) async {
     if (!auth) return _decode(await _raw(method, path, body: body, query: query));
+    // The logical GET shares one transport retry across the ordinary 401 path.
+    // The refresh call itself never enters this closure.
+    var canRetry = retryClosedRead;
+    Future<http.Response> request(String access) async {
+      try {
+        return await _raw(method, path, body: body, query: query, access: access);
+      } on OfflineException catch (error) {
+        if (!canRetry ||
+            error.kind != OfflineKind.client ||
+            error.phase != OfflinePhase.headers ||
+            error.clientReason != OfflineClientReason.closedBeforeHeaders) {
+          rethrow;
+        }
+        canRetry = false;
+        return await _raw(method, path, body: body, query: query, access: access);
+      }
+    }
+
     var access = _access ?? await _refresh(null);
-    var response = await _raw(method, path, body: body, query: query, access: access);
+    var response = await request(access);
     if (response.statusCode == 401) {
       access = await _refresh(access);
-      response = await _raw(method, path, body: body, query: query, access: access);
+      response = await request(access);
       if (response.statusCode == 401) {
         await endSession(notify: true);
         throw const ApiException('UNAUTHORIZED', sessionEndedText);
