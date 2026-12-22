@@ -93,6 +93,8 @@ void main() {
             await tester.pumpAndSettle();
           }
         }
+        expect(zone, findsOneWidget, reason: '$expected — зона исчезла после прокрутки');
+        expect(screen, findsOneWidget);
         expect(zone.hitTestable(), findsOneWidget,
             reason: '$expected; zone=${tester.getRect(zone)}, viewport=${tester.getRect(screen)}');
         await tester.tap(zone);
