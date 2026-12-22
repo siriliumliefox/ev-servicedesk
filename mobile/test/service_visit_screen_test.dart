@@ -18,6 +18,7 @@ class _Repo extends PrototypeRepository {
 
   bool failVisits = true;
   int loads = 0;
+  bool paginate = false;
   final visits = [
     _visit(1042, ServiceVisitState.scheduled),
     _visit(201, ServiceVisitState.pending),
@@ -48,6 +49,16 @@ class _Repo extends PrototypeRepository {
   Future<Page<ServiceVisit>> serviceVisits({int page = 1}) async {
     loads++;
     if (failVisits) throw const OfflineException();
+    if (paginate) {
+      return Page(
+        items: page == 1 ? [_visit(201, ServiceVisitState.pending)] : [
+          _visit(201, ServiceVisitState.cancelled),
+          _visit(202, ServiceVisitState.completed),
+        ],
+        page: page,
+        totalPages: 2,
+      );
+    }
     return Page(items: visits, page: page, totalPages: 1);
   }
 
@@ -132,5 +143,22 @@ void main() {
     await _tap(tester, find.byKey(const Key('ticket-1017')));
     expect(find.text('Обращение №1017'), findsOneWidget);
     expect(card, findsNothing);
+  });
+  testWidgets('визиты: не дублирует запись при изменении границы страниц', (tester) async {
+    final repo = _Repo()
+      ..paginate = true
+      ..failVisits = false;
+    await tester.pumpWidget(EvServiceDeskApp(repository: repo, signedIn: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byKey(const Key('open-service-visits')));
+    expect(find.text('Предстоящие и текущие'), findsOneWidget);
+    await _tap(tester, find.text('Показать ещё'));
+    expect(find.text('Предстоящие и текущие'), findsNothing);
+    expect(find.byKey(const Key('service-visit-201')), findsOneWidget);
+    expect(find.text('История'), findsOneWidget);
+    expect(find.textContaining('Авто недоступно'), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('service-visit-202')));
+    expect(find.text('Авто недоступно'), findsOneWidget);
+    expect(find.byKey(const Key('visit-open-ticket')), findsNothing);
   });
 }
