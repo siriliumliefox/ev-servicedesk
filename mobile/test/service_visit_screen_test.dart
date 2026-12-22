@@ -187,7 +187,7 @@ void main() {
     final repo = _Repo();
     final app = AppState(repo, signedIn: true);
     addTearDown(app.dispose);
-    await app.refresh();
+    final loadAccount = app.refresh();
     await tester.pumpWidget(AppScope(
       state: app,
       child: MaterialApp(
@@ -199,6 +199,8 @@ void main() {
         ),
       ),
     ));
+    await tester.pump();
+    await loadAccount;
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('submit-ticket'));
     await tester.scrollUntilVisible(submit, 200);
