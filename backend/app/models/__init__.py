@@ -18,6 +18,7 @@ from app.models.notifications import (
     NotificationRecipient,
     PushToken,
 )
+from app.models.service_visits import ServiceVisit, ServiceVisitEvent
 from app.models.tickets import Ticket, TicketAttachment, TicketMessage, TicketSlaPolicy
 from app.models.vehicles import FirmwareRelease, Vehicle, VehicleMileageCorrection, VehicleModel
 
@@ -40,6 +41,8 @@ __all__ = [
     "PdConsent",
     "PushToken",
     "RefreshToken",
+    "ServiceVisit",
+    "ServiceVisitEvent",
     "Ticket",
     "TicketAttachment",
     "TicketMessage",
