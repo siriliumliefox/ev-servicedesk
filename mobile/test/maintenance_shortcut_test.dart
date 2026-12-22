@@ -2,6 +2,8 @@ import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
 import 'package:ev_servicedesk/main.dart';
 import 'package:ev_servicedesk/screens/car/aggregate_sheet.dart';
+import 'package:ev_servicedesk/screens/car/car_screen.dart';
+import 'package:ev_servicedesk/screens/car/vehicle_card_screen.dart';
 import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,7 +80,11 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byKey(_priority), findsOneWidget);
-    expect(find.byKey(const Key('open-vehicle-card')), findsOneWidget);
+    final garageScroll = find.descendant(of: find.byType(CarScreen), matching: find.byType(Scrollable)).first;
+    final summary = find.byKey(const Key('open-vehicle-card'));
+    await tester.scrollUntilVisible(summary, -200, scrollable: garageScroll);
+    await _tap(tester, summary);
+    expect(tester.widget<VehicleCardScreen>(find.byType(VehicleCardScreen)).vehicleId, 102);
     expect(tester.takeException(), isNull);
   });
 
