@@ -70,7 +70,8 @@ export function TicketPanel({
   const notify = useNotify()
   const copyTicketLink = async () => {
     try {
-      const url = new URL(window.location.pathname, window.location.origin)
+      const url = new URL(window.location.origin)
+      url.pathname = window.location.pathname
       url.hash = `/tickets/${ticketId}`
       await navigator.clipboard.writeText(url.href)
       notify('Ссылка на тикет скопирована')
