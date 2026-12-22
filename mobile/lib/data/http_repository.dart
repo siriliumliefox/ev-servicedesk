@@ -122,7 +122,7 @@ class HttpClientRepository implements ClientRepository, ServiceVisitRepository {
   @override
   Future<List<DecisionTreeNode>> decisionTree(int articleId) async =>
       // Дерево — не больше 100 узлов: page_size=100 — всё дерево (контракт).
-      jsonItems(await api.get('/knowledge-articles/$articleId/decision-tree', query: {'page_size': _listPageSize}))
+      jsonItems(await api.getDecisionTree(articleId, pageSize: _listPageSize))
           .map(parseDecisionTreeNode)
           .toList();
 
