@@ -1,8 +1,11 @@
+import 'package:ev_servicedesk/app/app_state.dart';
 import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
 import 'package:ev_servicedesk/data/repository.dart';
 import 'package:ev_servicedesk/data/service_visit.dart';
 import 'package:ev_servicedesk/main.dart';
+import 'package:ev_servicedesk/screens/support/ticket_create_screen.dart';
+import 'package:ev_servicedesk/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
@@ -19,6 +22,7 @@ class _Repo extends PrototypeRepository {
   bool failVisits = true;
   int loads = 0;
   bool paginate = false;
+  Ticket? created;
   final visits = [
     _visit(1042, ServiceVisitState.scheduled),
     _visit(201, ServiceVisitState.pending),
@@ -34,6 +38,13 @@ class _Repo extends PrototypeRepository {
     summary: 'Запись на ТО',
     createdAt: DateTime.utc(2027, 1, 1),
   );
+
+  @override
+  Future<Ticket> createTicket(TicketDraft draft) async {
+    final ticket = await super.createTicket(draft);
+    created = ticket;
+    return ticket;
+  }
 
   @override
   Future<List<Ticket>> tickets() async => [...await super.tickets(), second];
@@ -168,5 +179,67 @@ void main() {
     await _tap(tester, find.byKey(const Key('service-visit-202')));
     expect(find.text('Авто недоступно'), findsOneWidget);
     expect(find.byKey(const Key('visit-open-ticket')), findsNothing);
+  });
+  testWidgets('заявка: обещание согласовать время уходит после подтверждения или отмены', (tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _Repo();
+    final app = AppState(repo, signedIn: true);
+    addTearDown(app.dispose);
+    await app.refresh();
+    await tester.pumpWidget(AppScope(
+      state: app,
+      child: MaterialApp(
+        theme: evTheme(Brightness.light),
+        home: const TicketCreateScreen(
+          vehicleId: 101,
+          booking: ServiceBooking.maintenance,
+          description: 'Плановое ТО',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('submit-ticket'));
+    await tester.scrollUntilVisible(submit, 200);
+    await _tap(tester, submit);
+    final id = repo.created!.id;
+    final notice = find.byKey(const Key('chat-notice'));
+    final visit = find.byKey(const Key('open-ticket-service-visit'));
+    expect(notice, findsOneWidget);
+    expect(visit, findsNothing);
+
+    Future<void> changeVisit(ServiceVisitState state) async {
+      repo.visits.removeWhere((item) => item.ticketId == id);
+      repo.visits.add(_visit(id, state));
+      for (final lifecycle in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(lifecycle);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await changeVisit(ServiceVisitState.pending);
+    expect(notice, findsOneWidget);
+    expect(visit, findsOneWidget);
+    for (final state in [
+      ServiceVisitState.scheduled,
+      ServiceVisitState.readyForPickup,
+      ServiceVisitState.cancelled,
+    ]) {
+      await changeVisit(state);
+      expect(notice, findsNothing, reason: state.name);
+      expect(visit, findsOneWidget);
+    }
+    await _tap(tester, visit);
+    expect(find.text('Отменён'), findsOneWidget);
+    expect(find.byKey(const Key('visit-confirmed-time')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -385,7 +385,13 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
               child: const Text('Карточка визита'),
             ),
           ),
-        if (widget.notice != null)
+        // Единственное начальное пояснение передаётся при отправке заявки на запись.
+        // Когда есть подтверждённый или отменённый визит, обещание предложить время устарело.
+        if (widget.notice != null &&
+            switch (_visit?.state) {
+              null || ServiceVisitState.pending || ServiceVisitState.unknown => true,
+              _ => false,
+            })
           Padding(
             padding: const EdgeInsets.fromLTRB(EvSpace.s4, EvSpace.s4, EvSpace.s4, 0),
             child: InfoNote(key: const Key('chat-notice'), text: widget.notice!),
