@@ -11,6 +11,7 @@ from app.api.routes import (
     debug,
     knowledge,
     notifications,
+    service_visits,
     ticket_events,
     tickets,
     uploads,
@@ -53,7 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title="EV-ServiceDesk API",
-        version="1.17.0",  # = info.version docs/openapi.yaml
+        version="1.18.0",  # = info.version docs/openapi.yaml
         description="Backend EV-ServiceDesk. Контракт — docs/openapi.yaml (Глава 3, ADR 0007).",
         lifespan=lifespan,
         # Swagger и схема — для разработки и staging; в production не публикуются (ADR 0029 п. 8):
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(aggregates.router, prefix=API_PREFIX)
     application.include_router(uploads.router, prefix=API_PREFIX)
     application.include_router(tickets.router, prefix=API_PREFIX)
+    application.include_router(service_visits.router, prefix=API_PREFIX)
     application.include_router(ticket_events.router, prefix=API_PREFIX)
     application.include_router(knowledge.router, prefix=API_PREFIX)
     application.include_router(notifications.router, prefix=API_PREFIX)

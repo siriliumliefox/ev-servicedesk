@@ -19,6 +19,7 @@ EXPECTED_TABLES = set(Base.metadata.tables)
 EXPECTED_FUNCTIONS = {
     "vehicle_guard",
     "set_updated_at",
+    "service_visit_set_updated_at",
     "mileage_correction_before_insert",
     "mileage_correction_after_insert",
     "append_only_guard",
@@ -52,7 +53,7 @@ def _snapshot(engine: Engine) -> dict[str, set[str]]:
 def test_upgrade_downgrade_upgrade(migrated_engine: Engine, db_url: URL) -> None:
     cfg = alembic_config(db_url)
     head = ScriptDirectory.from_config(cfg).get_current_head()
-    assert head == "0019"
+    assert head == "0020"
 
     command.downgrade(cfg, "base")
     empty = _snapshot(migrated_engine)
@@ -241,3 +242,26 @@ def test_foreign_key_columns_are_indexed(migrated_engine: Engine) -> None:
                     missing.append(f"{table}{cols}")
     insp_engine.dispose()
     assert missing == []
+
+
+def test_service_visits_additive_without_backfill(migrated_engine: Engine, db_url: URL) -> None:
+    cfg = alembic_config(db_url)
+    command.downgrade(cfg, "0019")
+    try:
+        with migrated_engine.begin() as conn:
+            ticket_id = make_ticket(
+                conn, description="Запишите на ТО. Когда удобно приехать: завтра"
+            )
+        command.upgrade(cfg, "0020")
+        with migrated_engine.begin() as conn:
+            assert (
+                conn.scalar(
+                    text("SELECT description FROM ticket WHERE id = :id"), {"id": ticket_id}
+                )
+                == "Запишите на ТО. Когда удобно приехать: завтра"
+            )
+            assert conn.scalar(text("SELECT count(*) FROM service_visit")) == 0
+            assert conn.scalar(text("SELECT count(*) FROM service_visit_event")) == 0
+            conn.execute(text("DELETE FROM ticket WHERE id = :id"), {"id": ticket_id})
+    finally:
+        command.upgrade(cfg, "head")

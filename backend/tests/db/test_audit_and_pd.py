@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import Connection, text
 
 from app.models import Base
-from tests.db.factories import assert_violation, make_user, make_vehicle, scalar
+from tests.db.factories import assert_violation, make_ticket, make_user, make_vehicle, scalar
 
 CORRECT = (
     "INSERT INTO vehicle_mileage_correction "
@@ -112,6 +112,28 @@ def test_raw_sql_update_bumps_updated_at(conn: Connection) -> None:
     )
     # Триггер перезаписывает даже явно переданное значение — источник истины БД.
     assert scalar(conn, "SELECT updated_at = now() FROM app_user WHERE id = :u", u=user) is True
+
+
+def test_raw_visit_update_uses_db_clock(conn: Connection) -> None:
+    ticket_id = make_ticket(conn)
+    visit_id = scalar(
+        conn,
+        "INSERT INTO service_visit (ticket_id, state, version) "
+        "VALUES (:id, 'pending', 1) RETURNING id",
+        id=ticket_id,
+    )
+    assert scalar(
+        conn, "SELECT created_at = updated_at FROM service_visit WHERE id = :id", id=visit_id
+    )
+    conn.execute(
+        text("UPDATE service_visit SET updated_at = TIMESTAMPTZ '2000-01-01' WHERE id = :id"),
+        {"id": visit_id},
+    )
+    assert scalar(
+        conn,
+        "SELECT updated_at > now() AND updated_at >= created_at FROM service_visit WHERE id = :id",
+        id=visit_id,
+    )
 
 
 # --- Согласия ПД (99-З, ст. 5, 10) ---------------------------------------------------------

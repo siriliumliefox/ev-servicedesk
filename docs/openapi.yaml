@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: EV-ServiceDesk API
-  version: "1.17.0"
+  version: "1.18.0"
   description: >
     API дипломного проекта «EV-ServiceDesk» (ООО «ЕТСавтоГомель»).
     Контракты сервисов: Auth, Vehicle, Aggregates & Maintenance, Tickets,
@@ -38,6 +38,8 @@ tags:
   - name: Uploads
     description: >
       Вложения тикетов и сообщений: presigned PUT в S3 и привязка по file_url (ADR 0004, ADR 0017).
+  - name: Service Visits
+    description: Карточки согласованных визитов без изменения существующих тикетов.
   - name: Tickets
     description: >
       Tickets Service (Глава 13, ADR 0017). SLA — срок решения тикета: sla_due_at = created_at +
@@ -1037,6 +1039,110 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }  # не целый id в пути (1.7.1)
+
+  /service-visits:
+    get:
+      operationId: listServiceVisits
+      tags: [Service Visits]
+      summary: Визиты клиента
+      description: Пагинированный список карточек по тикетам активных автомобилей текущего владельца.
+      x-required-roles: [client]
+      x-rbac-action: ["Просмотр карточки визита"]
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/PageSizeParam"
+      responses:
+        "200":
+          description: Карточки визитов, новые первыми.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceVisitList"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        default: { $ref: "#/components/responses/ServerError" }
+
+  /tickets/{ticketId}/visit:
+    parameters:
+      - name: ticketId
+        in: path
+        required: true
+        description: Идентификатор тикета.
+        schema: { type: integer, format: int64 }
+    get:
+      operationId: getServiceVisit
+      tags: [Service Visits]
+      summary: Карточка визита
+      description: >
+        Клиент видит карточку только по своему активному авто, инженер — только по назначенному
+        ему тикету. Администратор читает карточки по существующим правилам видимости тикетов.
+        Для неназначенного, чужого или невидимого тикета факт существования карточки не раскрывается.
+      x-required-roles: [client, engineer, admin]
+      x-rbac-action: ["Просмотр карточки визита"]
+      responses:
+        "200":
+          description: Карточка визита.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceVisitOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        default: { $ref: "#/components/responses/ServerError" }
+    put:
+      operationId: ensureServiceVisit
+      tags: [Service Visits]
+      summary: Начать карточку визита
+      description: >
+        Назначенный инженер явно создаёт карточку pending для открытого тикета активного авто.
+        Повтор возвращает существующую карточку без изменений, не создавая второй визит.
+        Запрошенное в старой форме время не считается подтверждением.
+      x-required-roles: [engineer]
+      x-rbac-action: ["Управление визитом"]
+      responses:
+        "200":
+          description: Новая или уже существующая карточка.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceVisitOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        default: { $ref: "#/components/responses/ServerError" }
+    patch:
+      operationId: updateServiceVisit
+      tags: [Service Visits]
+      summary: Применить этап или согласованное время
+      description: >
+        Только назначенный инженер по открытому тикету активного авто. Версия должна совпадать
+        с текущей карточкой; конфликт версии, запрещённый переход или решённый тикет дают 409.
+        Schedule подтверждает согласованное будущее время, reschedule меняет его только на этапе
+        scheduled. Допустимая цепочка: pending → scheduled → arrived → in_service →
+        ready_for_pickup → completed. Отмена допустима только до прибытия. Клиенту возвращается
+        UTC-время и явная зона сервиса Europe/Minsk; при pending и cancelled время отсутствует.
+        Состояния тикета и уведомления не изменяются.
+      x-required-roles: [engineer]
+      x-rbac-action: ["Управление визитом"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VisitUpdateRequest" }
+      responses:
+        "200":
+          description: Карточка после применения действия.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceVisitOut" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        default: { $ref: "#/components/responses/ServerError" }
 
   /tickets/{ticketId}/status:
     parameters:
@@ -2170,6 +2276,42 @@ components:
       description: Конец периода (включительно)
 
   schemas:
+    VisitUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version, action]
+      properties:
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+        action:
+          type: string
+          enum: [schedule, reschedule, arrive, start_work, ready_for_pickup, complete, cancel]
+        scheduled_start_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Будущая дата RFC 3339 со смещением, только для schedule/reschedule.
+    ServiceVisitOut:
+      type: object
+      required: [ticket_id, state, version, scheduled_start_at, service_timezone, created_at, updated_at]
+      properties:
+        ticket_id: { type: integer, format: int64 }
+        state:
+          type: string
+          enum: [pending, scheduled, arrived, in_service, ready_for_pickup, completed, cancelled]
+        version: { type: integer, minimum: 1 }
+        scheduled_start_at: { type: string, format: date-time, nullable: true }
+        service_timezone: { type: string, enum: [Europe/Minsk] }
+        created_at: { type: string, format: date-time, description: Время записи версии 1 сервером. }
+        updated_at: { type: string, format: date-time, description: Время записи текущей версии сервером. }
+    ServiceVisitList:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ServiceVisitOut" }
+        meta: { $ref: "#/components/schemas/PaginationMeta" }
+
     # --- Единый формат ошибок (шаг 6, материализован в шаге 1) ---
     Error:
       type: object
