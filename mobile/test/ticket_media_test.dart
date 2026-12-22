@@ -4,7 +4,6 @@ import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
 import 'package:ev_servicedesk/data/repository.dart';
 import 'package:ev_servicedesk/data/ticket_live.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:ev_servicedesk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +19,7 @@ class _Live implements TicketLive {
   @override
   Stream<TicketLiveEvent> get events => channel.stream;
   @override
-  final state = ValueNotifier<LiveState>(LiveState.live);
+  final ValueNotifier<LiveState> state = ValueNotifier(LiveState.live);
   @override
   void pause() {}
   @override
