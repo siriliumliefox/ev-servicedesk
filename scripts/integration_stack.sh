@@ -160,6 +160,25 @@ else
 fi
 
 if [ "$fail" -ne 0 ]; then
+  if [ "${EXTRA[0]:-}" = mobile/scripts/e2e_ui_tests.sh ] && [ "$leak" = none ]; then
+    # The per-service tail can omit this request once the other UI suites have run.
+    # Only emit validated numbers from the exact access-log shape, never source text.
+    echo "--- decision-tree access: last 8 completed GETs in the test stack ---"
+    awk '
+      NF == 10 && $1 ~ /^backend-[0-9]+$/ && $2 == "|" &&
+      $3 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ &&
+      $4 ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9],[0-9][0-9][0-9]$/ &&
+      $5 == "INFO" && $6 == "app.access" && $7 == "GET" &&
+      $8 ~ /^\/v1\/knowledge-articles\/(\{[a-zA-Z_]+\}|[0-9]+)\/decision-tree$/ &&
+      $9 ~ /^[1-5][0-9][0-9]$/ && $10 ~ /^[0-9]+\.[0-9]ms$/ && length($10) <= 10 {
+        rows[count++ % 8] = $3 " " $4 " GET " $9 " " $10
+      }
+      END {
+        if (count == 0) print "(no matching completed access log)"
+        for (i = count > 8 ? count - 8 : 0; i < count; i++) print rows[i % 8]
+      }
+    ' <<<"$logs"
+  fi
   show_logs
   exit 1
 fi
