@@ -7,9 +7,10 @@ import 'api/contract_json.dart';
 import 'attachments.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'service_visit.dart';
 import 'ticket_live.dart';
 
-class HttpClientRepository implements ClientRepository {
+class HttpClientRepository implements ClientRepository, ServiceVisitRepository {
   HttpClientRepository(this.api);
 
   final ApiClient api;
@@ -121,9 +122,23 @@ class HttpClientRepository implements ClientRepository {
   @override
   Future<List<DecisionTreeNode>> decisionTree(int articleId) async =>
       // Дерево — не больше 100 узлов: page_size=100 — всё дерево (контракт).
-      jsonItems(await api.get('/knowledge-articles/$articleId/decision-tree', query: {'page_size': _listPageSize}))
+      jsonItems(await api.getDecisionTree(articleId, pageSize: _listPageSize))
           .map(parseDecisionTreeNode)
           .toList();
+
+  @override
+  Future<Page<ServiceVisit>> serviceVisits({int page = 1}) async =>
+      jsonPage(await api.get('/service-visits', query: {'page': page, 'page_size': 20}), ServiceVisit.fromJson);
+
+  @override
+  Future<ServiceVisit?> serviceVisit(int ticketId) async {
+    try {
+      return ServiceVisit.fromJson(await api.get('/tickets/$ticketId/visit') as Json);
+    } on ApiException catch (error) {
+      if (error.code == 'NOT_FOUND') return null;
+      rethrow;
+    }
+  }
 
   // ---------- Tickets ----------
 

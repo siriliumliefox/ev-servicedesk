@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';
+import '../../data/service_visit.dart';
 import '../../theme/app_theme.dart';
 import '../../ui/status_badge.dart';
 import '../../ui/demo_panel.dart';
@@ -15,6 +16,7 @@ import '../profile/profile_screen.dart';
 import 'aggregate_sheet.dart';
 import 'vehicle_card_screen.dart';
 import 'vehicle_switcher.dart';
+import '../support/service_visit_screen.dart';
 
 class CarScreen extends StatelessWidget {
   const CarScreen({super.key});
@@ -28,6 +30,14 @@ class CarScreen extends StatelessWidget {
         titleSpacing: EvSpace.s2,
         title: vehicle == null ? const Text('Мой авто') : VehicleSwitcher(vehicle: vehicle),
         actions: [
+          if (app.repository is ServiceVisitRepository)
+            IconButton(
+              key: const Key('open-service-visits'),
+              tooltip: 'Визиты в сервис',
+              icon: const Icon(Icons.event_note_outlined),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => const ServiceVisitsScreen())),
+            ),
           const NotificationBell(),
           IconButton(
             key: const Key('open-profile'),
