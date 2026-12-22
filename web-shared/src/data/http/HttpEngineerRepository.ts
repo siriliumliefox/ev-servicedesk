@@ -7,6 +7,8 @@ import type {
   MaintenanceRecord,
   MaintenanceRecordCreateRequest,
   MaintenanceRecordList,
+  ServiceVisit,
+  VisitUpdateRequest,
   TicketDetail,
   TicketMessage,
   TicketStatus,
@@ -36,6 +38,18 @@ export class HttpEngineerRepository extends HttpCommonRepository implements Engi
 
   getTicket(ticketId: number): Promise<TicketDetail> {
     return this.session.request((c) => c.GET("/tickets/{ticketId}", { params: { path: { ticketId } } }));
+  }
+
+  getServiceVisit(ticketId: number): Promise<ServiceVisit> {
+    return this.session.request((c) => c.GET("/tickets/{ticketId}/visit", { params: { path: { ticketId } } }));
+  }
+
+  ensureServiceVisit(ticketId: number): Promise<ServiceVisit> {
+    return this.session.request((c) => c.PUT("/tickets/{ticketId}/visit", { params: { path: { ticketId } } }));
+  }
+
+  updateServiceVisit(ticketId: number, body: VisitUpdateRequest): Promise<ServiceVisit> {
+    return this.session.request((c) => c.PATCH("/tickets/{ticketId}/visit", { params: { path: { ticketId } }, body }));
   }
 
   claimTicket(ticketId: number): Promise<TicketDetail> {
