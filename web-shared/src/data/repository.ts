@@ -35,6 +35,8 @@ import type {
   PublicationType,
   PublishedNotificationList,
   StaffUserCreateRequest,
+  ServiceVisit,
+  VisitUpdateRequest,
   TicketCategory,
   Ticket,
   TicketDetail,
@@ -122,6 +124,9 @@ export interface EngineerRepository extends CommonRepository {
   /** Одна страница: колонка доски выгружает страницы сама (`fetchPages`). */
   listTickets(query?: ListTicketsQuery): Promise<TicketList>;
   getTicket(ticketId: number): Promise<TicketDetail>;
+  getServiceVisit(ticketId: number): Promise<ServiceVisit>;
+  ensureServiceVisit(ticketId: number): Promise<ServiceVisit>;
+  updateServiceVisit(ticketId: number, body: VisitUpdateRequest): Promise<ServiceVisit>;
   claimTicket(ticketId: number): Promise<TicketDetail>;
   updateTicketStatus(ticketId: number, status: TicketStatus): Promise<TicketDetail>;
   /** Вся история (все страницы) или только сообщения с `id > after_id` — догрузка после `ready`. */

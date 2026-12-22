@@ -30,6 +30,14 @@ class CarScreen extends StatelessWidget {
         titleSpacing: EvSpace.s2,
         title: vehicle == null ? const Text('Мой авто') : VehicleSwitcher(vehicle: vehicle),
         actions: [
+          if (app.repository is ServiceVisitRepository)
+            IconButton(
+              key: const Key('open-service-visits'),
+              tooltip: 'Визиты в сервис',
+              icon: const Icon(Icons.event_note_outlined),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => const ServiceVisitsScreen())),
+            ),
           const NotificationBell(),
           IconButton(
             key: const Key('open-profile'),
@@ -40,25 +48,7 @@ class CarScreen extends StatelessWidget {
           const DemoButton(),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (app.repository is ServiceVisitRepository)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: EvSpace.s4),
-                child: TextButton(
-                  key: const Key('open-service-visits'),
-                  onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute<void>(builder: (_) => const ServiceVisitsScreen())),
-                  child: const Text('Визиты в сервис'),
-                ),
-              ),
-            ),
-          Expanded(child: _body(context, app, vehicle)),
-        ],
-      ),
+      body: _body(context, app, vehicle),
     );
   }
 

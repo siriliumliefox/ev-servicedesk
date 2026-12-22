@@ -131,8 +131,16 @@ void main() {
     final card = find.byKey(const Key('open-ticket-service-visit'));
     expect(card, findsNothing);
     repo.visits.add(planned);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
     await tester.pumpAndSettle();
     await _tap(tester, card);
     expect(find.byKey(const Key('visit-confirmed-time')), findsOneWidget);
