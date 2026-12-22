@@ -34,29 +34,7 @@ class ServiceVisit {
           : scheduledAt?.toUtc().add(const Duration(hours: 3));
 
   static DateTime? _parseZoned(String? value) {
-    if (value == null || !RegExp(r'T.+(Z|[+-]\d{2}:\d{2})(Map<String, Object?> json) => ServiceVisit(
-        ticketId: json['ticket_id']! as int,
-        state: switch (json['state']) {
-          'pending' => ServiceVisitState.pending,
-          'scheduled' => ServiceVisitState.scheduled,
-          'arrived' => ServiceVisitState.arrived,
-          'in_service' => ServiceVisitState.inService,
-          'ready_for_pickup' => ServiceVisitState.readyForPickup,
-          'completed' => ServiceVisitState.completed,
-          'cancelled' => ServiceVisitState.cancelled,
-          _ => ServiceVisitState.unknown,
-        },
-        serviceTimezone: json['service_timezone']! as String,
-        scheduledAt: _parseZoned(json['scheduled_start_at'] as String?),
-      );
-}
-
-/// Additive, read-only client capability; never changes the legacy ticket contract.
-abstract interface class ServiceVisitRepository {
-  Future<Page<ServiceVisit>> serviceVisits({int page = 1});
-  Future<ServiceVisit?> serviceVisit(int ticketId);
-}
-, caseSensitive: false).hasMatch(value)) return null;
+    if (value == null || !RegExp(r'T.+(Z|[+-]\d{2}:\d{2})$', caseSensitive: false).hasMatch(value)) return null;
     return DateTime.tryParse(value);
   }
 
@@ -73,7 +51,7 @@ abstract interface class ServiceVisitRepository {
           _ => ServiceVisitState.unknown,
         },
         serviceTimezone: json['service_timezone']! as String,
-        scheduledAt: DateTime.tryParse(json['scheduled_start_at'] as String? ?? ''),
+        scheduledAt: _parseZoned(json['scheduled_start_at'] as String?),
       );
 }
 
