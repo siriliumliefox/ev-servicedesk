@@ -136,6 +136,19 @@ test('публикация: число получателей в подтвер�
   // Клиент видит новость в своей ленте.
   const feed = await api<{ items: { message: string }[] }>('GET', '/notifications', seed.client.access_token)
   expect(feed.items.some((n) => n.message.startsWith(subject))).toBe(true)
+  // Админское сообщение отображается в форме, а не в фиксированном toast инженера.
+  const notice = page.getByRole('status').filter({ hasText: /поставлено в очередь/ })
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await notice.scrollIntoViewIfNeeded()
+    await expect(notice).toBeVisible()
+    const box = (await notice.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(await notice.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+      await notice.evaluate((node) => node.clientWidth),
+    )
+  }
 })
 
 test('статья: «Сохранить и опубликовать» — клиент видит её в базе знаний', async ({ page }) => {

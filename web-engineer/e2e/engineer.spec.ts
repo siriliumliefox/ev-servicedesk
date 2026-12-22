@@ -196,7 +196,14 @@ test('ссылка на тикет: на 320 px и широком экране �
         page.evaluate(() => (window as Window & { copiedTicketLinks?: string[] }).copiedTicketLinks),
       ).toEqual(Array(clicks).fill(expected))
       await expect(notices).toHaveCount(clicks)
-      await expect(notices.nth(clicks - 1)).toBeVisible()
+      const notice = notices.nth(clicks - 1)
+      await expect(notice).toBeVisible()
+      const box = (await notice.boundingBox())!
+      expect(box.x, `левая граница уведомления, ${width} px`).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width, `правая граница уведомления, ${width} px`).toBeLessThanOrEqual(width)
+      expect(await notice.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+        await notice.evaluate((node) => node.clientWidth),
+      )
     }
     await close.click()
     await expect(panel).toBeHidden()
