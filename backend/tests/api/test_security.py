@@ -75,6 +75,11 @@ def test_protected_routes_exist(app):
         "withdrawPdConsent",
         "linkTelegram",
         "getCurrentUser",
+        # Service Visits
+        "listServiceVisits",
+        "getServiceVisit",
+        "ensureServiceVisit",
+        "updateServiceVisit",
         # Vehicle Service (Глава 11)
         "searchVehicleModels",
         "listVehicles",

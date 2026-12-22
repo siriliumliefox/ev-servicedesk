@@ -1046,6 +1046,19 @@ CREATE TABLE service_visit (
     CONSTRAINT uq_service_visit_ticket_id UNIQUE (ticket_id)
 );
 
+CREATE FUNCTION service_visit_set_updated_at() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            NEW.updated_at := clock_timestamp();
+            IF TG_OP = 'INSERT' THEN
+                NEW.created_at := NEW.updated_at;
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+
+CREATE TRIGGER trg_set_updated_at BEFORE INSERT OR UPDATE ON service_visit FOR EACH ROW EXECUTE FUNCTION service_visit_set_updated_at();
+
 CREATE TABLE service_visit_event (
     visit_id BIGINT NOT NULL, 
     version INTEGER NOT NULL, 

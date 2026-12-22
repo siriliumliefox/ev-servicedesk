@@ -19,6 +19,7 @@ EXPECTED_TABLES = set(Base.metadata.tables)
 EXPECTED_FUNCTIONS = {
     "vehicle_guard",
     "set_updated_at",
+    "service_visit_set_updated_at",
     "mileage_correction_before_insert",
     "mileage_correction_after_insert",
     "append_only_guard",

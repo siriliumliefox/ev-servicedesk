@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.core.db import is_db_id
@@ -107,26 +107,21 @@ def _find(db: Session, ticket_id: int) -> ServiceVisit | None:
 
 
 def _save(db: Session, user: AppUser, visit: ServiceVisit, action: str) -> ServiceVisit:
-    # Use one database clock instant after acquiring both locks, not the transaction start.
+    # Refresh the timestamp assigned by the database while both locks are held.
     # Version remains the authoritative ordering, independent of clock adjustments.
-    recorded_at = db.execute(select(func.clock_timestamp())).scalar_one()
-    if action == "create":
-        visit.created_at = recorded_at
-    visit.updated_at = recorded_at
     db.flush()
+    db.refresh(visit)
     db.add(
         ServiceVisitEvent(
             visit_id=visit.id,
             version=visit.version,
             actor_id=user.id,
-            created_at=recorded_at,
+            created_at=visit.updated_at,
             action=action,
             state=visit.state,
             scheduled_start_at=visit.scheduled_start_at,
         )
     )
-    db.flush()
-    db.refresh(visit)
     db.commit()
     return visit
 

@@ -44,6 +44,24 @@ def upgrade() -> None:
             name="schedule",
         ),
     )
+    op.execute(
+        """
+        CREATE FUNCTION service_visit_set_updated_at() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            NEW.updated_at := clock_timestamp();
+            IF TG_OP = 'INSERT' THEN
+                NEW.created_at := NEW.updated_at;
+            END IF;
+            RETURN NEW;
+        END;
+        $$
+        """
+    )
+    op.execute(
+        "CREATE TRIGGER trg_set_updated_at BEFORE INSERT OR UPDATE ON service_visit "
+        "FOR EACH ROW EXECUTE FUNCTION service_visit_set_updated_at()"
+    )
     op.create_table(
         "service_visit_event",
         sa.Column("visit_id", sa.BigInteger(), primary_key=True),
@@ -71,3 +89,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("service_visit_event")
     op.drop_table("service_visit")
+    op.execute("DROP FUNCTION service_visit_set_updated_at()")
