@@ -3,7 +3,7 @@
 // текста кликом не считается. Таблица — docs/design/WEB_PROTOTYPE.md.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError, PrototypeRepository } from '@ev-servicedesk/web-shared'
 import App from './App.tsx'
 
@@ -264,5 +264,38 @@ describe('подсчёт кликов: типовые операции инже�
     expect(within(panel).getByText('LLXAB3CF7SA067890')).toBeInTheDocument()
     expect(await within(panel).findByText(/Плановое ТО-2/)).toBeInTheDocument()
     expect(clicks()).toBe(1)
+  })
+})
+
+describe('ссылка на тикет', () => {
+  it('копирует прямую ссылку без параметров и сообщает об успехе', async () => {
+    const current = window.location.href
+    try {
+      window.history.replaceState(null, '', '?example=omit#/tickets/1042')
+      const { user } = setup()
+      const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+      expect(await screen.findByRole('heading', { name: /^Тикет #1042/ })).toHaveFocus()
+      await user.click(await screen.findByRole('button', { name: 'Копировать ссылку' }))
+      expect(write).toHaveBeenCalledWith(
+        `${window.location.origin}${window.location.pathname}#/tickets/1042`,
+      )
+      expect(await screen.findByText('Ссылка на тикет скопирована')).toBeVisible()
+    } finally {
+      vi.restoreAllMocks()
+      window.history.replaceState(null, '', current)
+    }
+  })
+
+  it('не сообщает об успехе при отказе буфера обмена', async () => {
+    const { user, click } = setup()
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('unavailable'))
+    try {
+      await click(await card(1042))
+      await user.click(await screen.findByRole('button', { name: 'Копировать ссылку' }))
+      expect(await screen.findByText('Не удалось скопировать ссылку')).toBeVisible()
+      expect(screen.queryByText('Ссылка на тикет скопирована')).not.toBeInTheDocument()
+    } finally {
+      write.mockRestore()
+    }
   })
 })
