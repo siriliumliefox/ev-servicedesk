@@ -25,6 +25,7 @@ import { assigneeLabel } from '../text.ts'
 import { Attachments } from './Attachments.tsx'
 import { QuickReplies } from './QuickReplies.tsx'
 import { useLiveTicket, type LostReason } from './useLiveTicket.ts'
+import { useNotify } from '../ui/notify.ts'
 import { VehiclePanel } from './VehiclePanel.tsx'
 
 /** Через сколько закрывается карточка тикета, ушедшего к другому инженеру. */
@@ -66,6 +67,17 @@ export function TicketPanel({
   onClose: () => void
 }) {
   const { repo, now, meId } = useEngineer()
+  const notify = useNotify()
+  const copyTicketLink = async () => {
+    try {
+      const url = new URL(window.location.pathname, window.location.origin)
+      url.hash = `/tickets/${ticketId}`
+      await navigator.clipboard.writeText(url.href)
+      notify('Ссылка на тикет скопирована')
+    } catch {
+      notify('Не удалось скопировать ссылку', 'error')
+    }
+  }
   const live = useLiveTicket(repo, ticketId, meId, version, onChanged)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<unknown>(null)
@@ -171,6 +183,11 @@ export function TicketPanel({
                 {LIVE_TEXT[live.live]}
               </span>
             </div>
+          )}
+          {t && !readOnly && (
+            <Button variant="ghost" size="sm" onClick={copyTicketLink} className="justify-self-start">
+              Копировать ссылку
+            </Button>
           )}
         </div>
         <Button variant="ghost" size="sm" onClick={onClose} className="shrink-0" aria-label="Закрыть карточку тикета">
