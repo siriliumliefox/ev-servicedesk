@@ -1,3 +1,4 @@
+import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/data/prototype_repository.dart';
 import 'package:ev_servicedesk/data/repository.dart';
 import 'package:ev_servicedesk/data/service_visit.dart';
@@ -23,6 +24,21 @@ class _Repo extends PrototypeRepository {
     _visit(202, ServiceVisitState.completed),
     _visit(203, ServiceVisitState.cancelled),
   ];
+
+  final second = Ticket(
+    id: 201,
+    vehicleId: 102,
+    category: TicketCategory.maintenance,
+    status: TicketStatus.newTicket,
+    summary: 'Запись на ТО',
+    createdAt: DateTime.utc(2027, 1, 1),
+  );
+
+  @override
+  Future<List<Ticket>> tickets() async => [...await super.tickets(), second];
+
+  @override
+  Future<Ticket> ticket(int ticketId) async => ticketId == second.id ? second : super.ticket(ticketId);
 
   @override
   Future<Page<ServiceVisit>> serviceVisits({int page = 1}) async {
@@ -72,6 +88,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tap(tester, find.byKey(const Key('service-visit-201')));
+    expect(find.text('Zeekr 001'), findsOneWidget);
     expect(find.text('Дата и время ещё не согласованы.'), findsOneWidget);
     expect(find.byKey(const Key('visit-confirmed-time')), findsNothing);
     expect(repo.loads, greaterThan(1));
