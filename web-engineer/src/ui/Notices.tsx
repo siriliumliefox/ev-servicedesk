@@ -24,11 +24,11 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
   return (
     <NoticeContext.Provider value={notify}>
       {children}
-      <div aria-live="polite" role="status" className="pointer-events-none fixed right-6 bottom-6 z-50 grid w-96 gap-2">
+      <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-3 bottom-3 z-50 grid min-w-0 gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96">
         {notices.map((n) => (
           <p
             key={n.id}
-            className={`pointer-events-auto rounded-md border px-4 py-3 text-body-sm shadow-md ${
+            className={`pointer-events-auto min-w-0 wrap-anywhere rounded-md border px-4 py-3 text-body-sm shadow-md ${
               n.tone === 'error'
                 ? 'border-danger-text bg-status-red-bg text-status-red-fg'
                 : 'border-border-strong bg-surface text-fg'
