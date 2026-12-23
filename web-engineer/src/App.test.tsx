@@ -66,6 +66,60 @@ describe('канбан-доска', () => {
     expect(cardIds('Новые')).toHaveLength(4)
   })
 
+  it('открывает номер вне текущего фильтра и возвращает фокус в поле', async () => {
+    const { user, repo } = setup()
+    await card(1042)
+    const get = vi.spyOn(repo, 'getTicket')
+    await user.click(screen.getByRole('button', { name: 'Без исполнителя' }))
+    const field = screen.getByLabelText('Номер тикета')
+    await user.type(field, ' #1042 {Enter}')
+    expect(window.location.hash).toBe('#/tickets/1042')
+    const panel = await screen.findByRole('complementary', { name: 'Карточка тикета #1042' })
+    expect(await within(panel).findByLabelText('Ответ клиенту')).toBeEnabled()
+    expect(get).toHaveBeenCalledWith(1042)
+    expect(within(panel).getByRole('heading', { name: /^Тикет #1042/ })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(field).toHaveFocus()
+    expect(cardIds('В работе')).toEqual([])
+    expect(field).toHaveValue(' #1042 ')
+  })
+
+  it('не переходит и не загружает тикет при неправильном номере', async () => {
+    const { user, repo } = setup()
+    await card(1042)
+    const get = vi.spyOn(repo, 'getTicket')
+    const field = screen.getByLabelText('Номер тикета')
+    const hash = window.location.hash
+    for (const invalid of ['', '#0', '-1', '1e2', '1.2', '# 12', '9007199254740992']) {
+      await user.clear(field)
+      await user.type(field, invalid || ' ')
+      await user.keyboard('{Enter}')
+      expect(field).toBeInvalid()
+      expect(field).toHaveFocus()
+      expect(window.location.hash).toBe(hash)
+      expect(get).not.toHaveBeenCalled()
+    }
+  })
+
+  it('свои права очереди остаются прежними, ошибка недоступного номера не раскрывает данные', async () => {
+    const { user, repo } = setup()
+    await card(1042)
+    const get = vi.spyOn(repo, 'getTicket')
+    const field = screen.getByLabelText('Номер тикета')
+    await user.type(field, '1056{Enter}')
+    expect(await screen.findByRole('button', { name: 'Взять в работу' })).toBeEnabled()
+    expect(screen.getByLabelText('Ответ клиенту')).toBeDisabled()
+    await user.keyboard('{Escape}')
+    get.mockRejectedValue(new ApiError('NOT_FOUND', 'Тикет не найден', 404))
+    await user.clear(field)
+    await user.type(field, '1050{Enter}')
+    expect(await screen.findByText(/Объект не найден/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Ответ клиенту')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Копировать ссылку' })).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(field).toHaveFocus()
+  })
+
   it('пустая система — пустое состояние', async () => {
     setup((repo) => repo.setScenario('empty'))
     expect(await screen.findByText('Обращений пока нет')).toBeInTheDocument()

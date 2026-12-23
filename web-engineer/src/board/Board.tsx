@@ -2,9 +2,10 @@
 // SLA, «Решено» — сначала последние решённые. Фильтры SLA / категория / исполнитель — по загруженной
 // выборке. Перенос карточки меняет статус (ADR 0025 п. 7) — механика в `useMoves`: подсвечены только
 // допустимые колонки, «Новые → В работе» — взять в работу, «→ Решено» — с подтверждением.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import {
+  Button,
   Chip,
   ConfirmDialog,
   EmptyState,
@@ -12,6 +13,7 @@ import {
   LoadingState,
   SLA_LABELS,
   Select,
+  TextField,
   TICKET_CATEGORIES,
   TICKET_CATEGORY_LABELS,
   TICKET_STATUSES,
@@ -48,12 +50,26 @@ export function Board({
   /** Меняется после действий в карточке тикета — доска перечитывает тикеты. */
   version: number
   selectedId: number | null
-  onSelect: (ticketId: number) => void
+  onSelect: (ticketId: number, fromLookup?: boolean) => void
 }) {
   const { repo, now: clock, meId } = useEngineer()
   const notify = useNotify()
   const { columns, error, reload, fresh, seen } = useBoardData(repo, clock, version)
   const moves = useMoves({ repo, meId, notify, reload })
+  const [lookup, setLookup] = useState('')
+  const [lookupError, setLookupError] = useState(false)
+  const openByNumber = (event: FormEvent) => {
+    event.preventDefault()
+    const value = lookup.trim()
+    const id = /^#?\d+$/.test(value) ? Number(value.replace(/^#/, '')) : NaN
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      setLookupError(true)
+      return
+    }
+    setLookupError(false)
+    seen(id)
+    onSelect(id, true)
+  }
   const [sla, setSla] = useState<SlaFilter>('all')
   const [category, setCategory] = useState<TicketCategory | 'all'>('all')
   const [assignee, setAssignee] = useState<AssigneeFilter>('all')
@@ -83,6 +99,17 @@ export function Board({
       className={`${selectedId === null ? 'flex' : 'hidden 2xl:flex'} min-h-0 min-w-0 flex-1 flex-col gap-4 p-3 sm:p-6`}
     >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <form aria-label="Открыть тикет по номеру" className="grid w-full max-w-sm min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 gap-y-1" onSubmit={openByNumber}>
+          <TextField label="Номер тикета" placeholder="#1042" inputMode="numeric"
+            data-ticket-lookup className="min-w-0" value={lookup}
+            aria-invalid={lookupError || undefined}
+            aria-describedby={lookupError ? 'ticket-lookup-error' : undefined}
+            onChange={(e) => { setLookup(e.target.value); setLookupError(false) }} />
+          <Button type="submit" variant="secondary" className="whitespace-nowrap">Открыть по номеру</Button>
+          {lookupError && <p id="ticket-lookup-error" role="alert" className="col-span-2 text-caption text-danger-text">
+            Введите корректный номер тикета, например #1042.
+          </p>}
+        </form>
         <div role="group" aria-label="Фильтр по SLA" className="flex flex-wrap items-center gap-2">
           <span className="text-label text-fg-muted">SLA</span>
           {SLA_FILTERS.map((f) => (
