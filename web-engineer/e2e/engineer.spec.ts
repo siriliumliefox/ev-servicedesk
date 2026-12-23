@@ -278,3 +278,65 @@ test('визит: согласованное время и этапы не ме�
   await expect(visit.getByRole('status')).toHaveText('Визит завершён')
   expect((await api<{ status: string }>('GET', `/tickets/${id}`, token)).status).toBe('in_progress')
 })
+
+test('открытие по номеру: 320/1920 px, фильтр и фокус сохранены, чужой тикет недоступен', async ({ page, browser }) => {
+  const id = forBrowser(seed.e2e_sets, 'тикеты').flow
+  const token = await staffToken(seed.engineers[0])
+  const ticket = await api<{ assigned_engineer_id: number | null }>('GET', `/tickets/${id}`, token)
+  // При отдельном запуске fixture ещё не назначен. В общем прогоне это уже свой тикет.
+  if (ticket.assigned_engineer_id === null) await api('POST', `/tickets/${id}/claim`, token)
+  await signIn(page, seed.engineers[0])
+  const field = page.getByLabel('Номер тикета')
+  const submit = page.getByRole('button', { name: 'Открыть по номеру' })
+  const unassigned = page.getByRole('button', { name: 'Без исполнителя' })
+  await unassigned.click()
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const control of [field, submit]) {
+      await expect(control).toBeInViewport({ ratio: 0.95 })
+      const box = (await control.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    const boardUrl = page.url()
+    await field.fill('1e2')
+    await field.press('Enter')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(field).toBeFocused()
+    expect(page.url()).toBe(boardUrl)
+    await field.fill(width === 320 ? `#${id}` : String(id))
+    const result = page.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === `/v1/tickets/${id}`,
+    )
+    if (width === 320) await submit.click()
+    else await field.press('Enter')
+    expect((await result).status()).toBe(200)
+    const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
+    await expect(panel.getByRole('heading', { name: new RegExp(`^Тикет #${id}`) })).toBeFocused()
+    await expect(panel.getByRole('button', { name: 'Копировать ссылку' })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`#/tickets/${id}$`))
+    if (width === 320) await panel.getByRole('button', { name: 'Закрыть карточку тикета' }).click()
+    else await page.keyboard.press('Escape')
+    await expect(field).toBeFocused()
+    await expect(unassigned).toHaveAttribute('aria-pressed', 'true')
+    await expect(card(page, id)).toHaveCount(0)
+  }
+
+  const other = await (await browser.newContext()).newPage()
+  await signIn(other, seed.engineers[1])
+  for (const deniedId of [id, 2147483647]) {
+    const reply = other.waitForResponse((response) =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === `/v1/tickets/${deniedId}`,
+    )
+    await other.getByLabel('Номер тикета').fill(String(deniedId))
+    await other.getByRole('button', { name: 'Открыть по номеру' }).click()
+    expect((await reply).status()).toBe(404)
+    const panel = other.getByRole('complementary', { name: `Карточка тикета #${deniedId}` })
+    await expect(panel.getByText('Объект не найден — возможно, его удалили или он больше вам не доступен.')).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Копировать ссылку' })).toHaveCount(0)
+    await expect(panel.getByLabel('Ответ клиенту')).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Закрыть карточку тикета' }).click()
+    await expect(other.getByLabel('Номер тикета')).toBeFocused()
+  }
+})
