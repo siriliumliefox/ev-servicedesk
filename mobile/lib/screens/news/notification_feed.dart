@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../data/models.dart';
+import '../../data/service_visit.dart';
 import '../../theme/app_theme.dart';
 import '../../ui/demo_panel.dart';
 import '../../ui/format.dart';
 import '../../ui/states.dart';
 import '../support/ticket_create_screen.dart';
+import '../support/service_visit_screen.dart';
 
 /// Центр уведомлений: все типы — прошивки, ТО, новости, акции. Открывается колокольчиком и нажатием на push.
 class NotificationCenterScreen extends StatelessWidget {
@@ -56,6 +58,7 @@ class _NotificationFeedState extends State<NotificationFeed> {
         NotificationType.maintenance => Icons.build_circle_outlined,
         NotificationType.news => Icons.campaign_outlined,
         NotificationType.promo => Icons.local_offer_outlined,
+        NotificationType.serviceVisitReady => Icons.directions_car_outlined,
       };
 
   Future<void> _open(NotificationItem n, Future<void> Function() reload) async {
@@ -179,7 +182,11 @@ class _NotificationSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final vehicles = AppScope.read(context).vehicles;
+    final app = AppScope.read(context);
+    final vehicles = app.vehicles;
+    final visitTicketId = item.type == NotificationType.serviceVisitReady && app.repository is ServiceVisitRepository
+        ? item.ticketId
+        : null;
     final vehicleId = item.vehicleId;
     // Напоминание о ТО — сразу записаться (та же форма, что из карточки агрегата, глава 9).
     final canBook =
@@ -205,6 +212,19 @@ class _NotificationSheet extends StatelessWidget {
             if (item.body.isNotEmpty) ...[
               const SizedBox(height: EvSpace.s3),
               Text(item.body, style: text.bodyLarge),
+            ],
+            if (visitTicketId != null) ...[
+              const SizedBox(height: EvSpace.s6),
+              FilledButton.icon(
+                key: const Key('open-ready-notification-visit'),
+                onPressed: () => Navigator.of(context)
+                  ..pop()
+                  ..push(MaterialPageRoute<void>(
+                    builder: (_) => ServiceVisitScreen(ticketId: visitTicketId),
+                  )),
+                icon: const Icon(Icons.event_note_outlined),
+                label: const Text('Карточка визита'),
+              ),
             ],
             if (canBook) ...[
               const SizedBox(height: EvSpace.s6),

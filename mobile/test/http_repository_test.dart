@@ -223,4 +223,36 @@ void main() {
     final api = ApiClient(baseUrl: Uri.parse('https://api.example.by'), tokens: MemoryTokenStore());
     expect(api.webSocketUrl('/tickets/7/ws').toString(), 'wss://api.example.by/v1/tickets/7/ws');
   });
+
+  test('уведомления: capability, неизвестные строки и выдача на второй странице', () async {
+    Map<String, Object?> item(int id, String type, [int? ticketId]) => {
+          'id': id,
+          'type': type,
+          'message': 'Сообщение $id',
+          'created_at': '2026-10-13T10:00:00Z',
+          if (ticketId != null) 'ticket_id': ticketId,
+        };
+    routes['GET /v1/notifications'] = (r) {
+      expect(r.url.queryParameters['include_service_visit_ready'], 'true');
+      expect(r.url.queryParameters['page_size'], '100');
+      final page = int.parse(r.url.queryParameters['page']!);
+      return _json(200, {
+        'items': switch (page) {
+          1 => [item(10, 'news'), {'id': 11, 'type': 'future_event'}],
+          2 => [item(12, 'service_visit_ready', 1042), item(13, 'firmware', 999), item(14, 'service_visit_ready', 0)],
+          _ => throw StateError('unexpected page'),
+        },
+        'meta': {'page': page, 'page_size': 100, 'total_pages': 2, 'total_items': 5},
+      });
+    };
+    final items = await repo.notifications();
+    expect(items.map((item) => item.id), [10, 12, 13, 14]);
+    expect(items[1].type, NotificationType.serviceVisitReady);
+    expect(items[1].title, 'Автомобиль готов к выдаче');
+    expect(items[1].markRead(DateTime.utc(2026)).ticketId, 1042);
+    expect(items[2].ticketId, isNull);
+    expect(items[3].ticketId, isNull);
+    expect(items.where((item) => item.type.isNews).map((item) => item.id), [10]);
+    expect(requests.where((request) => request.url.path == '/v1/notifications'), hasLength(2));
+  });
 }

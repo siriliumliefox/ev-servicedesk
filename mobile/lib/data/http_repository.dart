@@ -220,8 +220,20 @@ class HttpClientRepository implements ClientRepository, ServiceVisitRepository {
   // ---------- Notifications ----------
 
   @override
-  Future<List<NotificationItem>> notifications() async =>
-      jsonItems(await api.get('/notifications', query: {'page_size': _listPageSize})).map(parseNotification).toList();
+  Future<List<NotificationItem>> notifications() async {
+    final items = <int, NotificationItem>{};
+    for (var page = 1;; page++) {
+      final result = jsonPage(await api.get('/notifications', query: {
+        'include_service_visit_ready': true,
+        'page': page,
+        'page_size': _listPageSize,
+      }), parseKnownNotification);
+      for (final item in result.items.whereType<NotificationItem>()) {
+        items[item.id] = item;
+      }
+      if (!result.hasMore) return items.values.toList();
+    }
+  }
 
   @override
   Future<void> markNotificationRead(int notificationId) => api.patch('/notifications/$notificationId/read');
