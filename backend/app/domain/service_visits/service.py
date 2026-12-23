@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.db import is_db_id
 from app.core.errors import ApiError, field_error, forbidden
 from app.core.time import BUSINESS_TZ
+from app.domain.notifications.service import record_visit_ready
 from app.domain.tickets import access as ticket_access
 from app.models import AppUser, ServiceVisit, ServiceVisitEvent, Ticket, Vehicle
 from app.models.enums import TicketStatus, UserRole
@@ -106,7 +107,14 @@ def _find(db: Session, ticket_id: int) -> ServiceVisit | None:
     )
 
 
-def _save(db: Session, user: AppUser, visit: ServiceVisit, action: str) -> ServiceVisit:
+def _save(
+    db: Session,
+    user: AppUser,
+    visit: ServiceVisit,
+    action: str,
+    *,
+    notify_vehicle_id: int | None = None,
+) -> ServiceVisit:
     # Refresh the timestamp assigned by the database while both locks are held.
     # Version remains the authoritative ordering, independent of clock adjustments.
     db.flush()
@@ -122,6 +130,8 @@ def _save(db: Session, user: AppUser, visit: ServiceVisit, action: str) -> Servi
             scheduled_start_at=visit.scheduled_start_at,
         )
     )
+    if notify_vehicle_id is not None:
+        record_visit_ready(db, visit, notify_vehicle_id)
     db.commit()
     return visit
 
@@ -144,7 +154,7 @@ def update(
     action: VisitAction,
     scheduled_start_at: datetime | None,
 ) -> ServiceVisit:
-    _lock_writable_ticket(db, user, ticket_id)
+    ticket = _lock_writable_ticket(db, user, ticket_id)
     visit = _find(db, ticket_id)
     if visit is None:
         raise _not_found()
@@ -180,4 +190,5 @@ def update(
         visit.scheduled_start_at = None
     visit.state = target
     visit.version += 1
-    return _save(db, user, visit, action.value)
+    notify_vehicle_id = ticket.vehicle_id if action is VisitAction.READY_FOR_PICKUP else None
+    return _save(db, user, visit, action.value, notify_vehicle_id=notify_vehicle_id)

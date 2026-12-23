@@ -4,14 +4,26 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from threading import Barrier, Event
 
-from sqlalchemy import delete, event, select, text
+from sqlalchemy import delete, event, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.domain.auth.tokens import lock_user
 from app.domain.service_visits import service
 from app.domain.vehicles import access as vehicle_access
 from app.domain.vehicles import service as vehicle_service
-from app.models import AppUser, MaintenanceRecord, ServiceVisit, ServiceVisitEvent, Ticket, Vehicle
+from app.models import (
+    AppUser,
+    MaintenanceRecord,
+    Notification,
+    NotificationDelivery,
+    NotificationRecipient,
+    PdConsent,
+    ServiceVisit,
+    ServiceVisitEvent,
+    Ticket,
+    Vehicle,
+)
 from tests.db.factories import make_model, make_ticket, make_user, make_vehicle
 
 
@@ -19,6 +31,7 @@ def test_parallel_create_and_schedule(migrated_engine, monkeypatch):
     with migrated_engine.begin() as conn:
         engineer_id = make_user(conn, "engineer")
         owner_id = make_user(conn)
+        conn.execute(PdConsent.__table__.insert().values(user_id=owner_id, policy_version="e2e"))
         model_id = make_model(conn)
         vehicle_id = make_vehicle(conn, user_id=owner_id, model_id=model_id)
         ticket_id = make_ticket(
@@ -114,6 +127,71 @@ def test_parallel_create_and_schedule(migrated_engine, monkeypatch):
             reschedule = pool.submit(reschedule_visit)
             assert work.result(timeout=15) == ticket_id
             assert reschedule.result(timeout=15) == 3
+
+        with Session(migrated_engine, expire_on_commit=False) as db:
+            user = db.get(AppUser, engineer_id)
+            service.update(db, user, ticket_id, 3, service.VisitAction.ARRIVE, None)
+            service.update(db, user, ticket_id, 4, service.VisitAction.START_WORK, None)
+
+        # Privacy locks AppUser first, then writes Ticket. Ready holds Ticket/Vehicle first.
+        # Let both meet under their locks before performing database work to detect an inversion.
+        privacy_entered = Event()
+        ready_entered = Event()
+        actual_record = service.record_visit_ready
+
+        def signal_ready(db, visit, vehicle_id):
+            ready_entered.set()
+            return actual_record(db, visit, vehicle_id)
+
+        monkeypatch.setattr(service, "record_visit_ready", signal_ready)
+
+        def privacy_lock_order():
+            with Session(migrated_engine) as db:
+                lock_user(db, owner_id)
+                privacy_entered.set()
+                assert ready_entered.wait(timeout=10)
+                db.execute(
+                    update(Ticket)
+                    .where(Ticket.id == ticket_id)
+                    .values(description=Ticket.description)
+                )
+                db.commit()
+
+        def ready_twice():
+            assert privacy_entered.wait(timeout=10)
+            return parallel(
+                lambda db, user, _: (
+                    service.update(
+                        db, user, ticket_id, 5, service.VisitAction.READY_FOR_PICKUP, None
+                    ).version
+                )
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            privacy_order = pool.submit(privacy_lock_order)
+            ready_results = pool.submit(ready_twice)
+            results = ready_results.result(timeout=15)
+            privacy_order.result(timeout=15)
+            assert results.count(6) == results.count("VISIT_VERSION_STALE") == 1
+
+        with Session(migrated_engine) as db:
+            visit_id = db.scalar(select(ServiceVisit.id).where(ServiceVisit.ticket_id == ticket_id))
+            notices = db.scalars(
+                select(Notification).where(Notification.service_visit_id == visit_id)
+            ).all()
+            assert len(notices) == 1
+            nid = notices[0].id
+            assert db.scalars(
+                select(NotificationRecipient.user_id).where(
+                    NotificationRecipient.notification_id == nid
+                )
+            ).all() == [owner_id]
+            assert (
+                db.scalars(
+                    select(NotificationDelivery).where(NotificationDelivery.notification_id == nid)
+                ).all()
+                == []
+            )
     finally:
         with migrated_engine.begin() as conn:
             # Transactional DDL for synthetic fixture cleanup only (as in ticket concurrency).
@@ -141,4 +219,7 @@ def test_parallel_create_and_schedule(migrated_engine, monkeypatch):
             conn.execute(delete(Ticket).where(Ticket.id == ticket_id))
             conn.execute(delete(Vehicle).where(Vehicle.id == vehicle_id))
             conn.execute(text("DELETE FROM vehicle_model WHERE id = :id"), {"id": model_id})
+            conn.execute(text("ALTER TABLE pd_consent DISABLE TRIGGER trg_pd_consent_guard"))
+            conn.execute(delete(PdConsent).where(PdConsent.user_id == owner_id))
+            conn.execute(text("ALTER TABLE pd_consent ENABLE TRIGGER trg_pd_consent_guard"))
             conn.execute(delete(AppUser).where(AppUser.id.in_([owner_id, engineer_id])))

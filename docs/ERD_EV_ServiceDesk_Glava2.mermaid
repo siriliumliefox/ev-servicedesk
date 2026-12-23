@@ -118,6 +118,7 @@ erDiagram
         bigint target_vehicle_model_id FK "nullable"
         bigint vehicle_id FK "nullable"
         bigint aggregate_type_id FK "nullable"
+        bigint service_visit_id FK,UK "nullable"
         text message
         timestamptz created_at
     }
@@ -285,6 +286,7 @@ erDiagram
     vehicle ||--o{ maintenance_reminder : "vehicle_id (RESTRICT)"
     aggregate_type |o--o{ notification : "aggregate_type_id (RESTRICT)"
     firmware_release |o--o{ notification : "firmware_release_id, target_vehicle_model_id (RESTRICT)"
+    service_visit |o--o{ notification : "service_visit_id (CASCADE)"
     vehicle_model |o--o{ notification : "target_vehicle_model_id (RESTRICT)"
     vehicle |o--o{ notification : "vehicle_id (RESTRICT)"
     notification ||--o{ notification_delivery : "notification_id (CASCADE)"

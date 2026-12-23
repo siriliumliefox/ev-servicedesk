@@ -6,7 +6,7 @@
 
 import unicodedata
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -20,6 +20,12 @@ MESSAGE_MAX = 1000
 VERSION_MAX = 50
 
 DbId = Annotated[int, Field(ge=1, le=BIGINT_MAX)]
+LegacyNotificationType = Literal[
+    NotificationType.FIRMWARE,
+    NotificationType.MAINTENANCE,
+    NotificationType.NEWS,
+    NotificationType.PROMO,
+]
 
 
 class PushTokenRegisterRequest(BaseModel):
@@ -40,7 +46,7 @@ class NotificationOpenedRequest(PushTokenRegisterRequest):
 
 
 class NotificationCreateRequest(BaseModel):
-    type: NotificationType
+    type: LegacyNotificationType
     target_vehicle_model_id: DbId | None = None
     firmware_release_id: DbId | None = None
     message: str
@@ -79,7 +85,7 @@ class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    type: NotificationType
+    type: LegacyNotificationType
     target_vehicle_model_id: int | None
     firmware_release_id: int | None
     vehicle_id: int | None
@@ -89,7 +95,10 @@ class NotificationOut(BaseModel):
 
 
 class NotificationListItem(NotificationOut):
+    type: NotificationType
     read_at: datetime | None
+    # Keep the exact legacy wire shape for rows without a visit link.
+    ticket_id: DbId | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class NotificationList(BaseModel):

@@ -307,8 +307,14 @@ ENUMS = {
     ("KnowledgeArticleCreateRequest", "category"): TicketCategory,
     ("KnowledgeArticleUpdateRequest", "category"): TicketCategory,
     ("KnowledgeArticleRevision", "category"): TicketCategory,
-    ("Notification", "type"): NotificationType,
-    ("NotificationCreateRequest", "type"): NotificationType,
+    # The ready kind exists only in the opt-in owner feed, not in staff/legacy schemas.
+    ("Notification", "type"): tuple(
+        t for t in NotificationType if t is not NotificationType.SERVICE_VISIT_READY
+    ),
+    ("NotificationCreateRequest", "type"): tuple(
+        t for t in NotificationType if t is not NotificationType.SERVICE_VISIT_READY
+    ),
+    ("NotificationListItem", "type"): NotificationType,
 }
 
 

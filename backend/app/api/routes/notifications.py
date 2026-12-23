@@ -70,11 +70,19 @@ def delete_push_token(token: Annotated[str, Path()], user: CurrentUser, db: DbDe
 
 
 @router.get("/notifications", operation_id="listNotifications", **rbac(UserRole.CLIENT))
-def list_notifications(user: CurrentUser, db: DbDep, page: PageDep) -> NotificationList:
-    rows, meta = paginate_rows(db, service.feed_stmt(user), page)
+def list_notifications(
+    user: CurrentUser, db: DbDep, page: PageDep, include_service_visit_ready: bool = False
+) -> NotificationList:
+    rows, meta = paginate_rows(
+        db, service.feed_stmt(user, include_service_visit_ready=include_service_visit_ready), page
+    )
     items = [
-        NotificationListItem(**NotificationOut.model_validate(n).model_dump(), read_at=read_at)
-        for n, read_at in rows
+        NotificationListItem(
+            **{name: getattr(n, name) for name in NotificationOut.model_fields},
+            read_at=read_at,
+            ticket_id=ticket_id,
+        )
+        for n, read_at, ticket_id in rows
     ]
     return NotificationList(items=items, meta=meta)
 

@@ -53,7 +53,7 @@ def _snapshot(engine: Engine) -> dict[str, set[str]]:
 def test_upgrade_downgrade_upgrade(migrated_engine: Engine, db_url: URL) -> None:
     cfg = alembic_config(db_url)
     head = ScriptDirectory.from_config(cfg).get_current_head()
-    assert head == "0020"
+    assert head == "0021"
 
     command.downgrade(cfg, "base")
     empty = _snapshot(migrated_engine)
@@ -263,5 +263,85 @@ def test_service_visits_additive_without_backfill(migrated_engine: Engine, db_ur
             assert conn.scalar(text("SELECT count(*) FROM service_visit")) == 0
             assert conn.scalar(text("SELECT count(*) FROM service_visit_event")) == 0
             conn.execute(text("DELETE FROM ticket WHERE id = :id"), {"id": ticket_id})
+    finally:
+        command.upgrade(cfg, "head")
+
+
+def test_ready_notification_downgrade_preserves_legacy_rows(migrated_engine: Engine, db_url: URL):
+    cfg = alembic_config(db_url)
+    view = text("SELECT pg_get_viewdef('analytics_reminder_fact'::regclass, true)")
+    indexes = text(
+        "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' "
+        "AND tablename = 'analytics_reminder_fact' ORDER BY indexname"
+    )
+    refresh_times = text("SELECT view_name, refreshed_at FROM analytics_refresh ORDER BY view_name")
+    with migrated_engine.begin() as conn:
+        old_view = conn.scalar(view)
+        old_indexes = list(conn.scalars(indexes))
+        old_refresh = dict(conn.execute(refresh_times).all())
+        tid = make_ticket(conn)
+        legacy_id = conn.scalar(
+            text("INSERT INTO notification (type, message) VALUES ('news', 'legacy') RETURNING id")
+        )
+        visit_id = conn.scalar(
+            text(
+                "INSERT INTO service_visit (ticket_id, state, version) "
+                "VALUES (:id, 'pending', 1) RETURNING id"
+            ),
+            {"id": tid},
+        )
+        ready_id = conn.scalar(
+            text(
+                "INSERT INTO notification (type, message, service_visit_id) "
+                "VALUES ('service_visit_ready', 'ready', :id) RETURNING id"
+            ),
+            {"id": visit_id},
+        )
+    try:
+        command.downgrade(cfg, "0020")
+        with migrated_engine.connect() as conn:
+            assert conn.scalar(view) == old_view
+            assert list(conn.scalars(indexes)) == old_indexes
+            changed = dict(conn.execute(refresh_times).all())
+            assert changed.keys() == old_refresh.keys()
+            assert changed["analytics_reminder_fact"] >= old_refresh["analytics_reminder_fact"]
+            assert all(
+                changed[name] == value
+                for name, value in old_refresh.items()
+                if name != "analytics_reminder_fact"
+            )
+            assert (
+                conn.scalar(
+                    text("SELECT type::text FROM notification WHERE id = :id"), {"id": legacy_id}
+                )
+                == "news"
+            )
+            assert (
+                conn.scalar(text("SELECT id FROM notification WHERE id = :id"), {"id": ready_id})
+                is None
+            )
+            assert list(
+                conn.scalars(text("SELECT unnest(enum_range(NULL::notification_type))::text"))
+            ) == ["firmware", "maintenance", "news", "promo"]
+        command.upgrade(cfg, "head")
+        with migrated_engine.begin() as conn:
+            assert (
+                conn.scalar(
+                    text("SELECT service_visit_id IS NULL FROM notification WHERE id = :id"),
+                    {"id": legacy_id},
+                )
+                is True
+            )
+            assert (
+                conn.scalar(
+                    text(
+                        "SELECT count(*) FROM notification WHERE type::text = 'service_visit_ready'"
+                    )
+                )
+                == 0
+            )
+            conn.execute(text("DELETE FROM notification WHERE id = :id"), {"id": legacy_id})
+            conn.execute(text("DELETE FROM service_visit WHERE id = :id"), {"id": visit_id})
+            conn.execute(text("DELETE FROM ticket WHERE id = :id"), {"id": tid})
     finally:
         command.upgrade(cfg, "head")

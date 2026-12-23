@@ -49,6 +49,7 @@ class NotificationType(enum.StrEnum):
     MAINTENANCE = "maintenance"
     NEWS = "news"
     PROMO = "promo"
+    SERVICE_VISIT_READY = "service_visit_ready"
 
 
 class MaintenanceReminderKind(enum.StrEnum):

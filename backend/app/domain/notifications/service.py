@@ -40,6 +40,8 @@ from app.models import (
     NotificationRecipient,
     PdConsent,
     PushToken,
+    ServiceVisit,
+    Ticket,
     Vehicle,
     VehicleModel,
 )
@@ -204,6 +206,10 @@ def resolve_target(
     не через API). `for_publish` — строка релиза под FOR UPDATE: две ручные публикации одного
     релиза идут по очереди, и вторая видит первую.
     """
+    if type_ is NotificationType.SERVICE_VISIT_READY:
+        raise field_error(
+            "type", "NOTIFICATION_TYPE_RESERVED", "Уведомление о визите создаёт система"
+        )
     if type_ is NotificationType.MAINTENANCE:
         raise field_error(
             "type",
@@ -320,35 +326,87 @@ def publish(db: Session, outbox: Outbox, target: Target, message: str) -> Notifi
     return _publish(db, outbox, target, message)
 
 
+# ---------- Приватное уведомление о готовности визита ----------
+
+READY_VISIT_MESSAGE = "Автомобиль готов к выдаче"
+
+
+def record_visit_ready(db: Session, visit: ServiceVisit, vehicle_id: int) -> None:
+    """Вызывается только внутри транзакции перехода: без commit, push или outbox."""
+    # Не берём новую блокировку пользователя после тикета и авто:
+    # анонимизация захватывает app_user -> ticket -> vehicle. Читаем допустимость SQL-снимком;
+    # ранее созданная строка снова проверяется при чтении ленты и отметке о прочтении.
+    owner_id = db.scalar(
+        select(AppUser.id)
+        .join(Vehicle, Vehicle.user_id == AppUser.id)
+        .where(Vehicle.id == vehicle_id, Vehicle.is_active, *eligible_client())
+    )
+    if owner_id is None:
+        return
+    notification = Notification(
+        type=NotificationType.SERVICE_VISIT_READY,
+        service_visit_id=visit.id,
+        message=READY_VISIT_MESSAGE,
+    )
+    db.add(notification)
+    db.flush()
+    db.add(NotificationRecipient(notification_id=notification.id, user_id=owner_id))
+
+
 # ---------- Лента клиента ----------
 
 
-@dataclass(frozen=True)
-class FeedItem:
-    notification: Notification
-    read_at: datetime | None
-
-
-def feed_stmt(user: AppUser) -> Select:
+def _visible_visit_ticket(user_id: int) -> Select:
+    # Correlate only with the outer notification; joins use a separate query scope.
     return (
-        select(Notification, NotificationRecipient.read_at)
+        select(Ticket.id)
+        .select_from(ServiceVisit)
+        .join(Ticket, Ticket.id == ServiceVisit.ticket_id)
+        .join(Vehicle, Vehicle.id == Ticket.vehicle_id)
+        .join(AppUser, AppUser.id == Vehicle.user_id)
+        .where(
+            ServiceVisit.id == Notification.service_visit_id,
+            Vehicle.owned_active(user_id),
+            *eligible_client(),
+        )
+        .correlate(Notification)
+    )
+
+
+def feed_stmt(user: AppUser, *, include_service_visit_ready: bool = False) -> Select:
+    ready = Notification.type == NotificationType.SERVICE_VISIT_READY
+    if include_service_visit_ready:
+        visible_ticket = _visible_visit_ticket(user.id)
+        ticket_id = visible_ticket.scalar_subquery()
+        visibility = or_(~ready, visible_ticket.exists())
+    else:
+        ticket_id = literal(None, type_=BigInteger)
+        visibility = ~ready
+    return (
+        select(Notification, NotificationRecipient.read_at, ticket_id)
         .join(NotificationRecipient, NotificationRecipient.notification_id == Notification.id)
-        .where(NotificationRecipient.user_id == user.id)
+        .where(NotificationRecipient.user_id == user.id, visibility)
         .order_by(NotificationRecipient.created_at.desc(), Notification.id.desc())
     )
 
 
-def _recipient(db: Session, user: AppUser, notification_id: int) -> NotificationRecipient:
+def _recipient(
+    db: Session, user: AppUser, notification_id: int, *, for_opened: bool = False
+) -> NotificationRecipient:
     not_found = ApiError(404, "NOTIFICATION_NOT_FOUND", "Уведомление не найдено")
     if not is_db_id(notification_id):
         raise not_found
+    ready = Notification.type == NotificationType.SERVICE_VISIT_READY
+    visibility = ~ready if for_opened else or_(~ready, _visible_visit_ticket(user.id).exists())
     row = db.scalars(
         select(NotificationRecipient)
+        .join(Notification, Notification.id == NotificationRecipient.notification_id)
         .where(
             NotificationRecipient.notification_id == notification_id,
             NotificationRecipient.user_id == user.id,
+            visibility,
         )
-        .with_for_update()
+        .with_for_update(of=NotificationRecipient)
     ).one_or_none()
     if row is None:
         raise not_found
@@ -365,7 +423,7 @@ def mark_read(db: Session, user: AppUser, notification_id: int) -> None:
 
 def mark_opened(db: Session, user: AppUser, notification_id: int, token: str) -> None:
     """POST /notifications/{id}/opened: opened_at доставки на это устройство и read_at."""
-    row = _recipient(db, user, notification_id)
+    row = _recipient(db, user, notification_id, for_opened=True)
     now = _now()
     if row.read_at is None:
         row.read_at = now
