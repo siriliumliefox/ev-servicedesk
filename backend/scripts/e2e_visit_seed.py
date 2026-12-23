@@ -60,6 +60,53 @@ def seed(api: Api, jobs: Jobs, code: str) -> None:
         )
 
 
+    # A different ticket keeps the original ready fixture unchanged.
+    legacy_path = "/notifications?page_size=1"
+    opted_path = "/notifications?include_service_visit_ready=true"
+    legacy_before = api.json("GET", legacy_path, headers=owner)
+    opted_before = api.json("GET", opted_path, headers=owner)
+    ticket = api.json(
+        "POST",
+        "/tickets",
+        201,
+        headers=owner,
+        json={
+            "vehicle_id": cars[1]["id"],
+            "category": "maintenance",
+            "description": "Визит E2E: выдача завершена",
+        },
+    )
+    path = f"/tickets/{ticket['id']}"
+    api.json("POST", f"{path}/claim", headers=engineer)
+    visit = api.json("PUT", f"{path}/visit", headers=engineer)
+    for action in ("schedule", *advanced, "complete"):
+        body = {"version": visit["version"], "action": action}
+        if action == "schedule":
+            body["scheduled_start_at"] = START
+        visit = api.json("PATCH", f"{path}/visit", headers=engineer, json=body)
+    check(visit["state"] == "completed", "notification fixture visit completed")
+    check(
+        api.json("GET", legacy_path, headers=owner) == legacy_before,
+        "legacy notification page and count unaffected",
+    )
+    opted_after = api.json("GET", opted_path, headers=owner)
+    check(
+        opted_after["meta"]["total_items"] == opted_before["meta"]["total_items"] + 1,
+        "opted-in notification count increases by one",
+    )
+    matching = [
+        item
+        for item in opted_after["items"]
+        if item["type"] == "service_visit_ready" and item["ticket_id"] == ticket["id"]
+    ]
+    check(
+        len(matching) == 1
+        and matching[0]["message"] == "Автомобиль готов к выдаче"
+        and matching[0]["read_at"] is None,
+        "one unread ready notification for the completed visit",
+    )
+
+
 def main() -> int:
     env = os.environ
     if (
@@ -76,7 +123,7 @@ def main() -> int:
         # The generic API client can include a response excerpt in failures; never print it here.
         print("FAIL  service visit fixtures did not pass API verification")
         return 1
-    print("PASS  service visit fixtures: scheduled, ready for pickup, cancelled")
+    print("PASS  service visit and in-app notification fixtures")
     return 0
 
 

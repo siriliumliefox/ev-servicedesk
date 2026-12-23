@@ -1,6 +1,7 @@
 // Explicit opt-in: mobile/scripts/e2e_visit_acceptance.sh. No _test.dart suffix by design.
 import 'package:ev_servicedesk/data/api/token_store.dart';
 import 'package:ev_servicedesk/data/http_repository.dart';
+import 'package:ev_servicedesk/data/models.dart';
 import 'package:ev_servicedesk/main.dart';
 import 'package:ev_servicedesk/screens/support/service_visit_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,5 +87,28 @@ void main() {
 
     await checkVisit(cancelled.id, 'Отменён', first.vinMasked, dated: false);
     expect(find.text(_confirmedTime), findsNothing);
+    // Finish the original visit checks before entering notifications. Reuse the
+    // real owner session rather than reaching the SMS resend cooldown again.
+    await back();
+    await back();
+    final bell = find.byKey(const Key('notification-bell'));
+    await waitFor(tester, bell);
+    final ticket = (await repository.tickets()).singleWhere((t) => t.summary == 'Визит E2E: выдача завершена');
+    final event = (await repository.notifications())
+        .where((n) => n.type == NotificationType.serviceVisitReady && n.ticketId == ticket.id)
+        .single;
+    expect(event.readAt, isNull);
+    await tapLikeUser(tester, bell);
+    final row = find.byKey(Key('notification-${event.id}'));
+    await waitFor(tester, row);
+    await tapLikeUser(tester, row);
+
+    final title = find.byKey(const Key('notification-title'));
+    await waitFor(tester, title);
+    expect(tester.widget<Text>(title).data, 'Автомобиль готов к выдаче');
+    await tapLikeUser(tester, find.byKey(const Key('open-ready-notification-visit')));
+    await waitFor(tester, state);
+    expect(tester.widget<ServiceVisitScreen>(card).ticketId, ticket.id);
+    expect(tester.widget<Text>(state).data, 'Завершён');
   });
 }
