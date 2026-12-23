@@ -27,7 +27,25 @@ import 'package:ev_servicedesk/ui/states.dart';
 import 'support.dart';
 
 const _phone = String.fromEnvironment('E2E_SUPPORT_PHONE');
+const _mediaPhone = String.fromEnvironment('E2E_MEDIA_PHONE');
 const _code = String.fromEnvironment('E2E_CODE');
+
+/// Системный выбор фото автотест нажать не может (ADR 0024 п. 9): «галерея» отдаёт настоящий JPEG.
+class _JpegSource implements AttachmentSource {
+  var opens = 0;
+
+  @override
+  Future<LocalAttachment?> pick(AttachmentType type, {required bool camera}) async {
+    opens++;
+    final bytes = base64Decode(
+      '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////'
+      '////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+    );
+    final file = File('${Directory.systemTemp.path}/e2e-${DateTime.now().microsecondsSinceEpoch}.jpg')
+      ..writeAsBytesSync(bytes);
+    return LocalAttachment(path: file.path, fileType: AttachmentType.photo, sizeBytes: bytes.length);
+  }
+}
 
 // Синтетические JPEG с разными размерами, чтобы проверить не только открытие экрана.
 const _ticketJpeg =
@@ -46,7 +64,7 @@ const _messageJpeg =
   'QgAH/9k=';
 
 /// Системный выбор фото автотест нажать не может (ADR 0024 п. 9): «галерея» отдаёт настоящий JPEG.
-class _JpegSource implements AttachmentSource {
+class _GalleryJpegSource implements AttachmentSource {
   var opens = 0;
 
   @override
@@ -79,8 +97,7 @@ void main() {
     expect(_phone, startsWith('+375'), reason: 'нужен --dart-define=E2E_SUPPORT_PHONE');
     await (await SecureTokenStore.open()).clear();
     final attachmentSource = _JpegSource();
-    final repository = await createRepository();
-    await tester.pumpWidget(EvServiceDeskApp(repository: repository, attachmentSource: attachmentSource));
+    await tester.pumpWidget(EvServiceDeskApp(repository: await createRepository(), attachmentSource: attachmentSource));
 
     // Вход новым клиентом и авто по VIN.
     await waitFor(tester, find.text('Получить код'));
@@ -174,6 +191,70 @@ void main() {
     await waitFor(tester, find.descendant(of: find.byKey(const Key('chat-status')), matching: find.text('В работе')));
     expect(find.byKey(const Key('chat-reconnecting')), findsNothing);
 
+    // Центр уведомлений: новость, опубликованная после регистрации клиента.
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapLikeUser(tester, find.byKey(const Key('notification-bell')).first);
+    await waitForAny(tester, [find.text('Новый сервисный центр в Гомеле')], timeout: const Duration(seconds: 30));
+    await tapLikeUser(tester, find.text('Новый сервисный центр в Гомеле'));
+    await waitFor(tester, find.byKey(const Key('notification-title')));
+  });
+
+  // A separate test case is still run if the legacy support scenario fails.
+  // Its non-navigation ticket cannot satisfy the legacy engineer responder.
+  testWidgets('галерея реального обращения: исходное фото и фото из сообщения', (tester) async {
+    expect(apiBaseUrl, isNotEmpty, reason: 'нужен тестовый API');
+    expect(_mediaPhone, startsWith('+375'), reason: 'нужен отдельный синтетический владелец');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await (await SecureTokenStore.open()).clear();
+    final repository = await createRepository();
+    final attachmentSource = _GalleryJpegSource();
+    await tester.pumpWidget(EvServiceDeskApp(repository: repository, attachmentSource: attachmentSource));
+
+    await requestCode(tester, _mediaPhone);
+    await tester.enterText(find.byKey(const Key('code')), _code);
+    await tapLikeUser(tester, find.descendant(of: find.byKey(const Key('consent')), matching: find.byType(Checkbox)));
+    await tapLikeUser(tester, find.text('Войти'));
+    await waitFor(tester, find.byKey(const Key('vin')));
+    await tester.enterText(find.byKey(const Key('vin')), 'L6TZ0019900109012');
+    await tapLikeUser(tester, find.text('Добавить'));
+    await waitFor(tester, find.byKey(const Key('open-vehicle-card')));
+
+    final support = find.descendant(of: find.byType(NavigationBar), matching: find.text('Поддержка'));
+    await tapLikeUser(tester, support);
+    final create = find.byKey(const Key('new-ticket'));
+    await waitFor(tester, create);
+    await tapLikeUser(tester, create);
+    final form = find.byType(TicketCreateScreen);
+    final category = find.byKey(const Key('category-audio'));
+    await waitFor(tester, category);
+    await tapLikeUser(tester, category);
+    const originalText = 'Тестовое обращение с исходным фото';
+    final description = find.byKey(const Key('description'));
+    await revealIn(tester, form, description);
+    await tester.enterText(description, originalText);
+    final attach = find.descendant(of: form, matching: find.byKey(const Key('attach')));
+    await revealIn(tester, form, attach);
+    await tapLikeUser(tester, attach);
+    final gallery = find.byKey(const Key('attach-photo-gallery'));
+    await waitFor(tester, gallery);
+    await tapLikeUser(tester, gallery);
+    final uploaded = find.descendant(of: form, matching: find.bySemanticsLabel(RegExp('Фото 1.*загружено')));
+    final uploadError = find.descendant(of: form, matching: find.text('Не загрузилось — повторить'));
+    expect(await waitForAny(tester, [uploaded, uploadError]), uploaded,
+        reason: 'Исходная фотография должна загрузиться в тестовое хранилище');
+    final submit = find.byKey(const Key('submit-ticket'));
+    await revealIn(tester, form, submit);
+    await tapLikeUser(tester, submit);
+    await waitFor(tester, find.byKey(const Key('chat-messages')));
+    final originalBody = find.descendant(
+      of: find.byKey(const Key('chat-messages')),
+      matching: find.text(originalText),
+    );
+    await waitFor(tester, originalBody);
+    final expectedStatus = find.descendant(of: find.byKey(const Key('chat-status')), matching: find.text('Новое'));
+    await waitFor(tester, expectedStatus);
+
     // Вторая фотография приходит из отдельного сообщения, а не дублирует вложение обращения.
     final chat = find.byType(TicketChatScreen);
     final ticketId = tester.widget<TicketChatScreen>(chat).ticket.id;
@@ -249,15 +330,7 @@ void main() {
     await waitFor(tester, find.byKey(const Key('chat-messages')));
     expect(tester.widget<TicketChatScreen>(chat).ticket.id, ticketId);
     expect(sentMessageText, findsOneWidget);
-    expect(find.textContaining('Обновите карты по инструкции'), findsWidgets);
-    expect(find.descendant(of: find.byKey(const Key('chat-status')), matching: find.text('В работе')), findsOneWidget);
-
-    // Центр уведомлений: новость, опубликованная после регистрации клиента.
-    await tester.pageBack();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tapLikeUser(tester, find.byKey(const Key('notification-bell')).first);
-    await waitForAny(tester, [find.text('Новый сервисный центр в Гомеле')], timeout: const Duration(seconds: 30));
-    await tapLikeUser(tester, find.text('Новый сервисный центр в Гомеле'));
-    await waitFor(tester, find.byKey(const Key('notification-title')));
+    expect(originalBody, findsOneWidget);
+    expect(expectedStatus, findsOneWidget);
   });
 }
