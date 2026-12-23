@@ -277,7 +277,8 @@ enum NotificationType {
   firmware('Прошивка'),
   maintenance('ТО'),
   news('Новости'),
-  promo('Акции');
+  promo('Акции'),
+  serviceVisitReady('Выдача');
 
   const NotificationType(this.label);
 
@@ -297,6 +298,7 @@ class NotificationItem {
     this.readAt,
     this.vehicleId,
     this.targetVehicleModelId,
+    this.ticketId,
   });
 
   final int id;
@@ -311,11 +313,17 @@ class NotificationItem {
   /// Модель уведомления о прошивке (type=firmware) — запись на обновление авто этой модели (#113).
   final int? targetVehicleModelId;
 
+  /// Тикет визита только для service_visit_ready; не равен произвольному deep link.
+  final int? ticketId;
+
   bool get isRead => readAt != null;
 
   /// В контракте только message: заголовок — первая строка, текст — остальное.
-  String get title => message.split('\n').first;
-  String get body => message.split('\n').skip(1).join('\n').trim();
+  String get title =>
+      type == NotificationType.serviceVisitReady ? 'Автомобиль готов к выдаче' : message.split('\n').first;
+  String get body => type == NotificationType.serviceVisitReady
+      ? 'Сервис сообщил о готовности автомобиля. Актуальный статус можно посмотреть в карточке визита.'
+      : message.split('\n').skip(1).join('\n').trim();
 
   NotificationItem markRead(DateTime at) => NotificationItem(
         id: id,
@@ -325,5 +333,6 @@ class NotificationItem {
         readAt: at,
         vehicleId: vehicleId,
         targetVehicleModelId: targetVehicleModelId,
+        ticketId: ticketId,
       );
 }

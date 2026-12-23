@@ -223,4 +223,88 @@ void main() {
     final api = ApiClient(baseUrl: Uri.parse('https://api.example.by'), tokens: MemoryTokenStore());
     expect(api.webSocketUrl('/tickets/7/ws').toString(), 'wss://api.example.by/v1/tickets/7/ws');
   });
+
+  test('уведомления: capability, неизвестные строки и выдача на второй странице', () async {
+    Map<String, Object?> item(int id, String type, [int? ticketId]) => {
+          'id': id,
+          'type': type,
+          'message': 'Сообщение $id',
+          'created_at': '2026-10-13T10:00:00Z',
+          if (ticketId != null) 'ticket_id': ticketId,
+        };
+    routes['GET /v1/notifications'] = (r) {
+      expect(r.url.queryParameters['include_service_visit_ready'], 'true');
+      expect(r.url.queryParameters['page_size'], '100');
+      final page = int.parse(r.url.queryParameters['page']!);
+      return _json(200, {
+        'items': switch (page) {
+          1 => [item(10, 'news'), {'id': 11, 'type': 'future_event'}],
+          2 => [item(12, 'service_visit_ready', 1042), item(13, 'firmware', 999), item(14, 'service_visit_ready', 0)],
+          _ => throw StateError('unexpected page'),
+        },
+        'meta': {'page': page, 'page_size': 100, 'total_pages': 2, 'total_items': 5},
+      });
+    };
+    final items = await repo.notifications();
+    expect(items.map((item) => item.id), [10, 12, 13, 14]);
+    expect(items[1].type, NotificationType.serviceVisitReady);
+    expect(items[1].title, 'Автомобиль готов к выдаче');
+    expect(items[1].markRead(DateTime.utc(2026)).ticketId, 1042);
+    expect(items[2].ticketId, isNull);
+    expect(items[3].ticketId, isNull);
+    expect(items.where((item) => item.type.isNews).map((item) => item.id), [10]);
+    expect(requests.where((request) => request.url.path == '/v1/notifications'), hasLength(2));
+  });
+
+  group('лимит недавних уведомлений', () {
+    Map<String, Object?> row(int id, {String type = 'news'}) => {
+          'id': id,
+          'type': type,
+          'message': 'Сообщение $id',
+          'created_at': '2026-10-13T10:00:00Z',
+        };
+
+    List<int> requestedPages() => [
+          for (final request in requests)
+            if (request.url.path == '/v1/notifications') int.parse(request.url.queryParameters['page']!),
+        ];
+
+    http.Response page(int number, List<Object?> items) => _json(200, {
+          'items': items,
+          'meta': {'page': number, 'page_size': 100, 'total_pages': 10, 'total_items': 1000},
+        });
+
+    test('100 известных строк — ровно один запрос', () async {
+      routes['GET /v1/notifications'] = (r) => page(1, [for (var id = 1; id <= 100; id++) row(id)]);
+      expect((await repo.notifications()).map((item) => item.id), List.generate(100, (i) => i + 1));
+      expect(requestedPages(), [1]);
+    });
+
+    test('неизвестную строку заменяет следующая известная, не расширяя лимит', () async {
+      routes['GET /v1/notifications'] = (r) {
+        final n = int.parse(r.url.queryParameters['page']!);
+        return page(n, n == 1
+            ? [for (var id = 1; id <= 99; id++) row(id), row(100, type: 'future_event')]
+            : [row(99), for (var id = 101; id <= 199; id++) row(id)]);
+      };
+      expect((await repo.notifications()).map((item) => item.id),
+          [for (var id = 1; id <= 99; id++) id, 101]);
+      expect(requestedPages(), [1, 2]);
+    });
+
+    test('неизвестные строки и дубли не заставляют читать больше трёх страниц', () async {
+      routes['GET /v1/notifications'] = (r) {
+        final n = int.parse(r.url.queryParameters['page']!);
+        return page(n, [row(1), for (var i = 0; i < 99; i++) row(n * 100 + i, type: 'future_event')]);
+      };
+      expect((await repo.notifications()).map((item) => item.id), [1]);
+      expect(requestedPages(), [1, 2, 3]);
+    });
+
+    test('ошибка номера страницы останавливает запросы', () async {
+      routes['GET /v1/notifications'] = (r) => page(1, [row(1)]);
+      await expectLater(repo.notifications(), throwsA(isA<FormatException>()));
+      expect(requestedPages(), [1, 2]);
+    });
+  });
 }
