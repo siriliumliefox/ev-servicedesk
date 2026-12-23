@@ -136,12 +136,28 @@ DecisionTreeNode parseDecisionTreeNode(Json j) => DecisionTreeNode(
       isEscalation: j['is_escalation']! as bool,
     );
 
-NotificationItem parseNotification(Json j) => NotificationItem(
-      id: j['id']! as int,
-      type: NotificationType.values.byName(j['type']! as String),
-      message: j['message']! as String,
-      createdAt: _dateTime(j['created_at']),
-      readAt: j['read_at'] == null ? null : _dateTime(j['read_at']),
-      vehicleId: j['vehicle_id'] as int?,
-      targetVehicleModelId: j['target_vehicle_model_id'] as int?,
-    );
+NotificationItem parseNotification(Json j) =>
+    parseKnownNotification(j) ?? (throw const FormatException('Неизвестный тип уведомления'));
+
+NotificationItem? parseKnownNotification(Json j) {
+  final type = switch (j['type']) {
+    'firmware' => NotificationType.firmware,
+    'maintenance' => NotificationType.maintenance,
+    'news' => NotificationType.news,
+    'promo' => NotificationType.promo,
+    'service_visit_ready' => NotificationType.serviceVisitReady,
+    _ => null,
+  };
+  if (type == null) return null;
+  final ticketId = j['ticket_id'];
+  return NotificationItem(
+    id: j['id']! as int,
+    type: type,
+    message: j['message']! as String,
+    createdAt: _dateTime(j['created_at']),
+    readAt: j['read_at'] == null ? null : _dateTime(j['read_at']),
+    vehicleId: j['vehicle_id'] as int?,
+    targetVehicleModelId: j['target_vehicle_model_id'] as int?,
+    ticketId: type == NotificationType.serviceVisitReady && ticketId is int && ticketId > 0 ? ticketId : null,
+  );
+}
