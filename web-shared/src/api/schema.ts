@@ -877,7 +877,7 @@ export interface paths {
         };
         /**
          * Центр уведомлений клиента
-         * @description Постраничная лента уведомлений (прошивки/ТО/новости/акции), новые первыми. В ленте — только уведомления, в аудиторию которых клиент вошёл в момент публикации (ADR 0019 п. 3).
+         * @description Постраничная лента уведомлений (прошивки/ТО/новости/акции), новые первыми. В ленте — только уведомления, в аудиторию которых клиент вошёл в момент публикации (ADR 0019 п. 3). С include_service_visit_ready=true добавляются уведомления о готовности визита: только для текущего владельца активного авто с действующим согласием. По умолчанию этот тип скрыт до подсчёта и пагинации, чтобы не менять ленту старых клиентов.
          */
         get: operations["listNotifications"];
         put?: never;
@@ -1698,12 +1698,29 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        NotificationListItem: components["schemas"]["Notification"] & {
+        NotificationListItem: {
+            id: number;
+            /** @enum {string} */
+            type: "firmware" | "maintenance" | "news" | "promo" | "service_visit_ready";
+            target_vehicle_model_id?: number | null;
+            firmware_release_id?: number | null;
+            /** @description Авто напоминания о ТО (type=maintenance), иначе null. Добавлено в 1.6.0. */
+            vehicle_id?: number | null;
+            /** @description Агрегат напоминания о ТО (type=maintenance), иначе null. Добавлено в 1.6.0. */
+            aggregate_type_id?: number | null;
+            message: string;
+            /** Format: date-time */
+            created_at: string;
             /**
              * Format: date-time
              * @description NotificationRecipient.read_at
              */
             read_at?: string | null;
+            /**
+             * Format: int64
+             * @description Только для service_visit_ready: тикет текущего визита владельца. Отсутствует у других типов. Уведомление создаётся только при переходе в готовность, без push или SMS.
+             */
+            ticket_id?: number;
         };
         NotificationList: {
             items: components["schemas"]["NotificationListItem"][];
@@ -3499,6 +3516,8 @@ export interface operations {
             query?: {
                 page?: components["parameters"]["PageParam"];
                 page_size?: components["parameters"]["PageSizeParam"];
+                /** @description Явно поддерживать тип service_visit_ready и ссылку ticket_id. */
+                include_service_visit_ready?: boolean;
             };
             header?: never;
             path?: never;

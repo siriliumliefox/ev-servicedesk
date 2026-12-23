@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: EV-ServiceDesk API
-  version: "1.18.0"
+  version: "1.19.0"
   description: >
     API дипломного проекта «EV-ServiceDesk» (ООО «ЕТСавтоГомель»).
     Контракты сервисов: Auth, Vehicle, Aggregates & Maintenance, Tickets,
@@ -1725,11 +1725,18 @@ paths:
       description: >-
         Постраничная лента уведомлений (прошивки/ТО/новости/акции), новые первыми. В ленте —
         только уведомления, в аудиторию которых клиент вошёл в момент публикации (ADR 0019 п. 3).
+        С include_service_visit_ready=true добавляются уведомления о готовности визита:
+        только для текущего владельца активного авто с действующим согласием. По умолчанию этот
+        тип скрыт до подсчёта и пагинации, чтобы не менять ленту старых клиентов.
       x-required-roles: [client]
       x-rbac-action: ["Получение push-уведомлений"]
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
+        - name: include_service_visit_ready
+          in: query
+          description: Явно поддерживать тип service_visit_ready и ссылку ticket_id.
+          schema: { type: boolean, default: false }
       responses:
         default: { $ref: '#/components/responses/ServerError' }
         '200':
@@ -3087,11 +3094,31 @@ components:
         created_at: { type: string, format: date-time }
 
     NotificationListItem:
-      allOf:
-        - $ref: '#/components/schemas/Notification'
-        - type: object
-          properties:
-            read_at: { type: string, format: date-time, nullable: true, description: "NotificationRecipient.read_at" }
+      type: object
+      required: [id, type, message, created_at]
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [firmware, maintenance, news, promo, service_visit_ready] }
+        target_vehicle_model_id: { type: integer, nullable: true }
+        firmware_release_id: { type: integer, nullable: true }
+        vehicle_id:
+          type: integer
+          nullable: true
+          description: Авто напоминания о ТО (type=maintenance), иначе null. Добавлено в 1.6.0.
+        aggregate_type_id:
+          type: integer
+          nullable: true
+          description: Агрегат напоминания о ТО (type=maintenance), иначе null. Добавлено в 1.6.0.
+        message: { type: string }
+        created_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time, nullable: true, description: "NotificationRecipient.read_at" }
+        ticket_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Только для service_visit_ready: тикет текущего визита владельца. Отсутствует у других
+            типов. Уведомление создаётся только при переходе в готовность, без push или SMS.
 
     NotificationList:
       type: object

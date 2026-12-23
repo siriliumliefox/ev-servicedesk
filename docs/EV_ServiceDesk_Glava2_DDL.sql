@@ -1078,5 +1078,19 @@ CREATE TRIGGER trg_service_visit_event_append_only BEFORE UPDATE OR DELETE ON se
 
 UPDATE alembic_version SET version_num='0020' WHERE alembic_version.version_num = '0019';
 
+-- Running upgrade 0020 -> 0021
+
+ALTER TYPE notification_type ADD VALUE 'service_visit_ready';
+
+ALTER TABLE notification ADD COLUMN service_visit_id BIGINT;
+
+ALTER TABLE notification ADD CONSTRAINT fk_notification_service_visit_id_service_visit FOREIGN KEY(service_visit_id) REFERENCES service_visit (id) ON DELETE CASCADE;
+
+ALTER TABLE notification ADD CONSTRAINT uq_notification_service_visit_id UNIQUE (service_visit_id);
+
+ALTER TABLE notification ADD CONSTRAINT ck_notification_service_visit_target CHECK ((type::text = 'service_visit_ready') = (service_visit_id IS NOT NULL) AND (service_visit_id IS NULL OR (target_vehicle_model_id IS NULL AND firmware_release_id IS NULL)));
+
+UPDATE alembic_version SET version_num='0021' WHERE alembic_version.version_num = '0020';
+
 COMMIT;
 

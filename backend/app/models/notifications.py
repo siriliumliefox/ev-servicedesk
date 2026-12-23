@@ -58,6 +58,12 @@ class Notification(IdMixin, CreatedAtMixin, Base):
             "AND (vehicle_id IS NULL) = (aggregate_type_id IS NULL)",
             name="maintenance_target",
         ),
+        CheckConstraint(
+            "(type::text = 'service_visit_ready') = (service_visit_id IS NOT NULL) "
+            "AND (service_visit_id IS NULL OR (target_vehicle_model_id IS NULL "
+            "AND firmware_release_id IS NULL))",
+            name="service_visit_target",
+        ),
         Index("ix_notification_created_at", "created_at"),
         # Список рассылок администратора (published_stmt): без напоминаний о ТО (ADR 0028 п. 15).
         Index(
@@ -80,6 +86,9 @@ class Notification(IdMixin, CreatedAtMixin, Base):
     )
     aggregate_type_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("aggregate_type.id", ondelete="RESTRICT"), index=True
+    )
+    service_visit_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("service_visit.id", ondelete="CASCADE"), unique=True
     )
     message: Mapped[str] = mapped_column(Text, nullable=False)
 
