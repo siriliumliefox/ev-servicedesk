@@ -184,8 +184,12 @@ class _NotificationSheet extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final app = AppScope.read(context);
     final vehicles = app.vehicles;
-    final visitTicketId = item.type == NotificationType.serviceVisitReady && app.repository is ServiceVisitRepository
-        ? item.ticketId
+    final ticketId = item.ticketId;
+    final visitTicketId = item.type == NotificationType.serviceVisitReady &&
+            app.repository is ServiceVisitRepository &&
+            ticketId != null &&
+            ticketId > 0
+        ? ticketId
         : null;
     final vehicleId = item.vehicleId;
     // Напоминание о ТО — сразу записаться (та же форма, что из карточки агрегата, глава 9).

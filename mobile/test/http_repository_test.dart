@@ -255,4 +255,56 @@ void main() {
     expect(items.where((item) => item.type.isNews).map((item) => item.id), [10]);
     expect(requests.where((request) => request.url.path == '/v1/notifications'), hasLength(2));
   });
+
+  group('лимит недавних уведомлений', () {
+    Map<String, Object?> row(int id, {String type = 'news'}) => {
+          'id': id,
+          'type': type,
+          'message': 'Сообщение $id',
+          'created_at': '2026-10-13T10:00:00Z',
+        };
+
+    List<int> requestedPages() => [
+          for (final request in requests)
+            if (request.url.path == '/v1/notifications') int.parse(request.url.queryParameters['page']!),
+        ];
+
+    http.Response page(int number, List<Object?> items) => _json(200, {
+          'items': items,
+          'meta': {'page': number, 'page_size': 100, 'total_pages': 10, 'total_items': 1000},
+        });
+
+    test('100 известных строк — ровно один запрос', () async {
+      routes['GET /v1/notifications'] = (r) => page(1, [for (var id = 1; id <= 100; id++) row(id)]);
+      expect((await repo.notifications()).map((item) => item.id), List.generate(100, (i) => i + 1));
+      expect(requestedPages(), [1]);
+    });
+
+    test('неизвестную строку заменяет следующая известная, не расширяя лимит', () async {
+      routes['GET /v1/notifications'] = (r) {
+        final n = int.parse(r.url.queryParameters['page']!);
+        return page(n, n == 1
+            ? [for (var id = 1; id <= 99; id++) row(id), row(100, type: 'future_event')]
+            : [row(99), for (var id = 101; id <= 199; id++) row(id)]);
+      };
+      expect((await repo.notifications()).map((item) => item.id),
+          [for (var id = 1; id <= 99; id++) id, 101]);
+      expect(requestedPages(), [1, 2]);
+    });
+
+    test('неизвестные строки и дубли не заставляют читать больше трёх страниц', () async {
+      routes['GET /v1/notifications'] = (r) {
+        final n = int.parse(r.url.queryParameters['page']!);
+        return page(n, [row(1), for (var i = 0; i < 99; i++) row(n * 100 + i, type: 'future_event')]);
+      };
+      expect((await repo.notifications()).map((item) => item.id), [1]);
+      expect(requestedPages(), [1, 2, 3]);
+    });
+
+    test('ошибка номера страницы останавливает запросы', () async {
+      routes['GET /v1/notifications'] = (r) => page(1, [row(1)]);
+      await expectLater(repo.notifications(), throwsA(isA<FormatException>()));
+      expect(requestedPages(), [1, 2]);
+    });
+  });
 }

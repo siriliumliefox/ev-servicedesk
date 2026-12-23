@@ -17,6 +17,7 @@ class HttpClientRepository implements ClientRepository, ServiceVisitRepository {
 
   /// Списки без постраничной навигации на экране — первая страница максимального размера (контракт: page_size ≤ 100).
   static const _listPageSize = 100;
+  static const _maxNotificationPages = 3;
 
   @override
   Stream<void> get sessionEnded => api.sessionEnded;
@@ -222,17 +223,22 @@ class HttpClientRepository implements ClientRepository, ServiceVisitRepository {
   @override
   Future<List<NotificationItem>> notifications() async {
     final items = <int, NotificationItem>{};
-    for (var page = 1;; page++) {
+    // Сохраняем лимит недавней ленты. Дальше первой страницы смотрим
+    // только за заменой неподдерживаемых или повторившихся строк.
+    for (var page = 1; page <= _maxNotificationPages; page++) {
       final result = jsonPage(await api.get('/notifications', query: {
         'include_service_visit_ready': true,
         'page': page,
         'page_size': _listPageSize,
       }), parseKnownNotification);
+      if (result.page != page) throw const FormatException('Не удалось загрузить страницу уведомлений');
       for (final item in result.items.whereType<NotificationItem>()) {
-        items[item.id] = item;
+        items.putIfAbsent(item.id, () => item);
+        if (items.length == _listPageSize) return items.values.toList();
       }
-      if (!result.hasMore) return items.values.toList();
+      if (!result.hasMore) break;
     }
+    return items.values.toList();
   }
 
   @override
