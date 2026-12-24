@@ -253,6 +253,7 @@ class _NotificationSheet extends StatelessWidget {
                     builder: (_) => TicketCreateScreen(
                       vehicleId: firmwareVehicles.length == 1 ? firmwareVehicles.single : null,
                       booking: ServiceBooking.firmware,
+                      bookingVehicleModelId: item.targetVehicleModelId,
                       description: '${ServiceBooking.firmware.title}: ${item.title}',
                     ),
                   )),
