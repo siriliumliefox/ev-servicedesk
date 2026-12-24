@@ -407,3 +407,117 @@ test('пустой результат фильтра: сброс клавиат�
     await expect(card(page, id)).toBeFocused()
   }
 })
+
+test('ответ инженера: отдельный черновик, медленная отправка и повтор после потери ответа на 320/1920 px', async ({ page }) => {
+  const id = forBrowser(seed.e2e_sets, 'тикеты').flow
+  const token = await staffToken(seed.engineers[0])
+  const ticket = await api<{ status: string; assigned_engineer_id: number | null }>('GET', `/tickets/${id}`, token)
+  // При отдельном запуске fixture ещё не назначен; общий прогон оставляет его в работе.
+  if (ticket.assigned_engineer_id === null) await api('POST', `/tickets/${id}/claim`, token)
+  else if (ticket.status === 'resolved' || ticket.status === 'waiting_vendor') {
+    await api('PATCH', `/tickets/${id}/status`, token, { status: 'in_progress' })
+  }
+  await signIn(page, seed.engineers[0])
+  await card(page, id).click()
+  const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
+  const field = panel.getByLabel('Ответ клиенту')
+  const send = panel.getByRole('button', { name: 'Отправить', exact: true })
+  const chat = panel.getByRole('region', { name: 'Переписка' })
+  const url = new RegExp(`/v1/tickets/${id}/messages$`)
+  const requests: { body: string; client_request_id: string }[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && url.test(request.url())) requests.push(request.postDataJSON())
+  })
+  const pressSend = async () => {
+    await send.focus()
+    await page.keyboard.press('Enter')
+  }
+  const quickSend = async () => {
+    await panel.getByRole('button', { name: 'Быстрые ответы' }).click()
+    await panel.getByLabel('Поиск в базе знаний').fill('пробки')
+    const quick = panel.getByRole('button', { name: `Отправить клиенту: ${seed.quick_reply_title}` })
+    await quick.focus()
+    const result = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && url.test(response.url()),
+    )
+    await page.keyboard.press('Enter')
+    expect((await result).status()).toBe(201)
+    await expect(quick).toHaveCount(0)
+  }
+  const checkBounds = async (width: number) => {
+    for (const control of [field, send]) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport({ ratio: 0.9 })
+      const box = (await control.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+
+  await page.setViewportSize({ width: 320, height: 900 })
+  const first = 'E2E: черновик до быстрого ответа'
+  const second = 'E2E: новый черновик во время отправки'
+  await field.fill(first)
+  await checkBounds(320)
+  await quickSend()
+  await expect(field).toHaveValue(first)
+
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  await page.route(url, async (route) => {
+    if (route.request().method() === 'POST') await gate
+    await route.continue()
+  })
+  try {
+    const started = page.waitForRequest((request) => request.method() === 'POST' && url.test(request.url()))
+    await pressSend()
+    await started
+    await expect(send).toBeDisabled()
+    await field.fill(second)
+    await expect(field).toBeFocused()
+    release()
+    await expect(chat.getByText(first, { exact: true })).toBeVisible()
+    await expect(send).toBeEnabled()
+    await expect(field).toHaveValue(second)
+  } finally {
+    release()
+    await page.unroute(url)
+  }
+  await pressSend()
+  await expect(chat.getByText(second, { exact: true })).toBeVisible()
+  await expect(field).toHaveValue('')
+
+  await page.setViewportSize({ width: 1920, height: 900 })
+  const retryBody = 'E2E: ответ сервера потерян, повтор без дубля'
+  await field.fill(retryBody)
+  await checkBounds(1920)
+  // Сервер получает реальную запись; только ответ браузеру намеренно теряется.
+  await page.route(url, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    try {
+      expect((await route.fetch()).status()).toBe(201)
+    } finally {
+      await route.abort()
+    }
+  })
+  try {
+    await pressSend()
+    await expect(panel.getByText(/Нет соединения с сервером/)).toBeVisible()
+    await expect(field).toHaveValue(retryBody)
+  } finally {
+    await page.unroute(url)
+  }
+  await quickSend()
+  await expect(field).toHaveValue(retryBody)
+  await pressSend()
+  await expect(field).toHaveValue('')
+  await expect(chat.getByText(retryBody, { exact: true })).toHaveCount(1)
+  const retries = requests.filter((request) => request.body === retryBody)
+  expect(retries).toHaveLength(2)
+  expect(retries[0].client_request_id).toBe(retries[1].client_request_id)
+  const messages = await api<{ items: { body: string }[] }>('GET', `/tickets/${id}/messages`, seed.client.access_token)
+  for (const body of [first, second, retryBody]) {
+    expect(messages.items.filter((message) => message.body === body)).toHaveLength(1)
+  }
+})
