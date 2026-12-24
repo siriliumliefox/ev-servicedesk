@@ -417,6 +417,23 @@ test('ответ инженера: отдельный черновик, медл
   else if (ticket.status === 'resolved' || ticket.status === 'waiting_vendor') {
     await api('PATCH', `/tickets/${id}/status`, token, { status: 'in_progress' })
   }
+  // CDP может не предоставить postData для событий перехваченных запросов.
+  // Снимаем только body и ключ с исходного Request приложения перед настоящим fetch,
+  // не изменяя запрос, ответ и авторизацию. Ответ первой попытки теряется ниже через route.abort.
+  await page.addInitScript((ticketId) => {
+    const path = `/v1/tickets/${ticketId}/messages`
+    const original = window.fetch.bind(window)
+    const requests: { body: string; client_request_id: string }[] = []
+    const state = window as Window & { draftRequests?: typeof requests }
+    state.draftRequests = requests
+    window.fetch = async (input, init) => {
+      if (input instanceof Request && input.method === 'POST' && new URL(input.url).pathname === path) {
+        const { body, client_request_id } = await input.clone().json()
+        requests.push({ body, client_request_id })
+      }
+      return original(input, init)
+    }
+  }, id)
   await signIn(page, seed.engineers[0])
   await card(page, id).click()
   const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
@@ -424,10 +441,6 @@ test('ответ инженера: отдельный черновик, медл
   const send = panel.getByRole('button', { name: 'Отправить', exact: true })
   const chat = panel.getByRole('region', { name: 'Переписка' })
   const url = new RegExp(`/v1/tickets/${id}/messages$`)
-  const requests: { body: string; client_request_id: string }[] = []
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && url.test(request.url())) requests.push(request.postDataJSON())
-  })
   const pressSend = async () => {
     await send.focus()
     await page.keyboard.press('Enter')
@@ -513,8 +526,13 @@ test('ответ инженера: отдельный черновик, медл
   await pressSend()
   await expect(field).toHaveValue('')
   await expect(chat.getByText(retryBody, { exact: true })).toHaveCount(1)
+  const requests = await page.evaluate(() =>
+    (window as Window & { draftRequests?: { body: string; client_request_id: string }[] }).draftRequests ?? [],
+  )
+  expect(requests).toHaveLength(6)
   const retries = requests.filter((request) => request.body === retryBody)
   expect(retries).toHaveLength(2)
+  expect(retries[0].client_request_id).toMatch(/^[0-9a-f-]{36}$/)
   expect(retries[0].client_request_id).toBe(retries[1].client_request_id)
   const messages = await api<{ items: { body: string }[] }>('GET', `/tickets/${id}/messages`, seed.client.access_token)
   for (const body of [first, second, retryBody]) {
