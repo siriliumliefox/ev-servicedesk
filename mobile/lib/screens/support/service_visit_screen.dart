@@ -219,16 +219,6 @@ class _ServiceVisitScreenState extends State<ServiceVisitScreen> {
                   Text(visit.state.label, key: const Key('visit-state'), style: Theme.of(context).textTheme.titleLarge),
                   if (_time(visit) case final time?) Text(time, key: const Key('visit-confirmed-time')),
                   if (visit.state == ServiceVisitState.pending) const Text('Дата и время ещё не согласованы.'),
-                  if (current >= 0) ...[
-                    const SizedBox(height: EvSpace.s4),
-                    Text('Этапы визита', style: Theme.of(context).textTheme.titleMedium),
-                    for (final (i, stage) in _stages.indexed)
-                      ListTile(
-                        leading: Icon(i < current ? Icons.check_circle_outline : Icons.circle_outlined),
-                        title: Text(stage.label),
-                        subtitle: Text(i == current ? 'Текущий этап' : i < current ? 'Пройден' : 'Впереди'),
-                      ),
-                  ],
                   if (!widget.fromChat && linked != null)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -251,6 +241,17 @@ class _ServiceVisitScreenState extends State<ServiceVisitScreen> {
                         child: const Text('Открыть обращение'),
                       ),
                     ),
+                  if (current >= 0) ...[
+                    const SizedBox(height: EvSpace.s4),
+                    Text('Этапы визита', style: Theme.of(context).textTheme.titleMedium),
+                    for (final (i, stage) in _stages.indexed)
+                      ListTile(
+                        leading: Icon(i < current ? Icons.check_circle_outline : Icons.circle_outlined),
+                        title: Text(stage.label),
+                        subtitle: Text(i == current ? 'Текущий этап' : i < current ? 'Пройден' : 'Впереди'),
+                      ),
+                  ],
+
                 ],
               ],
             ),
