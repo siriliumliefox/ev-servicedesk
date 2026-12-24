@@ -40,6 +40,7 @@ class TicketCreateScreen extends StatefulWidget {
     this.sourceArticleId,
     this.sourceNodeId,
     this.booking,
+    this.bookingVehicleModelId,
   });
 
   /// Авто известно (карточка агрегата). Без него при нескольких авто на аккаунте выбор обязателен:
@@ -52,6 +53,10 @@ class TicketCreateScreen extends StatefulWidget {
 
   /// Запись на замену/ТО: вместо «Что случилось?» — «Когда удобно приехать», категория — «Агрегаты / ТО».
   final ServiceBooking? booking;
+
+  /// Для записи из уведомления о прошивке — только машины модели уведомления.
+  /// Если задан vehicleId, запись относится к этому конкретному авто.
+  final int? bookingVehicleModelId;
 
   @override
   State<TicketCreateScreen> createState() => _TicketCreateScreenState();
@@ -85,7 +90,19 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
     super.dispose();
   }
 
-  int? _selectedVehicleId(List<Vehicle> vehicles) => _vehicleId ?? (vehicles.length == 1 ? vehicles.single.id : null);
+  bool get _restrictedBooking => _booking && (widget.vehicleId != null || widget.bookingVehicleModelId != null);
+
+  List<Vehicle> _eligibleVehicles(List<Vehicle> vehicles) {
+    if (!_restrictedBooking) return vehicles;
+    return vehicles.where((vehicle) =>
+        (widget.vehicleId == null || vehicle.id == widget.vehicleId) &&
+        (widget.bookingVehicleModelId == null || vehicle.vehicleModel.id == widget.bookingVehicleModelId)).toList();
+  }
+
+  int? _selectedVehicleId(List<Vehicle> vehicles) {
+    if (_restrictedBooking && _vehicleId != null && !vehicles.any((v) => v.id == _vehicleId)) return null;
+    return _vehicleId ?? (vehicles.length == 1 ? vehicles.single.id : null);
+  }
 
   /// Пожелание по времени — последней строкой описания: инженер видит его в карточке тикета и в чате.
   String get _ticketDescription => [
@@ -96,7 +113,8 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
   Future<void> _submit() async {
     if (_busy || _pickingAttachment) return;
     final app = AppScope.read(context);
-    final vehicleId = _selectedVehicleId(app.vehicles);
+    final eligible = _eligibleVehicles(app.vehicles);
+    final vehicleId = _selectedVehicleId(eligible);
     setState(() {
       _vehicleError = vehicleId == null ? 'Выберите автомобиль' : null;
       _categoryError = _category == null ? 'Выберите, что случилось' : null;
@@ -176,8 +194,10 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
     final c = context.evColors;
     final text = Theme.of(context).textTheme;
     final app = AppScope.of(context);
-    final vehicleId = _selectedVehicleId(app.vehicles);
-    final vehicle = app.vehicles.where((v) => v.id == vehicleId).firstOrNull;
+    final eligible = _eligibleVehicles(app.vehicles);
+    final vehicleId = _selectedVehicleId(eligible);
+    final vehicle = eligible.where((v) => v.id == vehicleId).firstOrNull;
+    final staleBooking = _restrictedBooking && _vehicleId != null && vehicleId == null;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -190,26 +210,38 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
             controller: _scroll,
             padding: const EdgeInsets.all(EvSpace.s4),
             children: [
-              if (app.vehicles.length > 1) ...[
-                Text('По какому автомобилю?', key: _vehicleQuestion, style: text.titleMedium),
+              if (eligible.length > 1 || _restrictedBooking) ...[
+                Text(
+                  _restrictedBooking ? 'Автомобиль для записи' : 'По какому автомобилю?',
+                  key: _vehicleQuestion,
+                  style: text.titleMedium,
+                ),
                 const SizedBox(height: EvSpace.s2),
                 Wrap(
                   spacing: EvSpace.s2,
                   runSpacing: EvSpace.s2,
                   children: [
-                    for (final v in app.vehicles)
+                    for (final v in eligible)
                       ChoiceChip(
                         key: Key('vehicle-${v.id}'),
                         label: Text('${v.vehicleModel.title} · ${v.vinMasked}'),
                         selected: v.id == vehicleId,
-                        onSelected: _busy ? null : (_) => setState(() {
-                          _vehicleId = v.id;
-                          _vehicleError = null;
-                        }),
+                        onSelected: _busy || (_restrictedBooking && eligible.length == 1 && vehicleId != null)
+                            ? null
+                            : (_) => setState(() {
+                                  _vehicleId = v.id;
+                                  _vehicleError = null;
+                                }),
                       ),
                   ],
                 ),
-                if (_vehicleError != null) FieldError(_vehicleError!),
+                if (_restrictedBooking && eligible.isEmpty) ...[
+                  const FieldError('Автомобиль для записи недоступен'),
+                  Text('Вернитесь к карточке автомобиля или уведомлению.', style: text.bodyMedium),
+                ] else if (staleBooking)
+                  const FieldError('Выбранный автомобиль недоступен. Выберите другой подходящий.')
+                else if (_vehicleError != null)
+                  FieldError(_vehicleError!),
                 const SizedBox(height: EvSpace.s6),
               ],
               if (_booking) ...[
@@ -293,7 +325,9 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
               const SizedBox(height: EvSpace.s6),
               FilledButton(
                 key: const Key('submit-ticket'),
-                onPressed: _busy || _pickingAttachment ? null : _submit,
+                onPressed: _busy || _pickingAttachment || (_restrictedBooking && (eligible.isEmpty || staleBooking))
+                    ? null
+                    : _submit,
                 child: _busy ? const ButtonProgress() : Text(_booking ? 'Отправить заявку' : 'Отправить'),
               ),
             ],
