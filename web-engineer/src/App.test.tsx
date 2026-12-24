@@ -1,7 +1,7 @@
 // Прототип кабинета инженера (Глава 8, ADR 0012): ключевые сценарии и подсчёт кликов для типовых операций
 // (MASTER_CHECKLIST, «Подсчёт кликов для типовых операций инженера»). Клик = одно нажатие мыши; ввод
 // текста кликом не считается. Таблица — docs/design/WEB_PROTOTYPE.md.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, PrototypeRepository } from '@ev-servicedesk/web-shared'
@@ -120,9 +120,63 @@ describe('канбан-доска', () => {
     expect(field).toHaveFocus()
   })
 
+  it('нет совпадений по фильтрам: сброс всех фильтров без потери номера и фокуса', async () => {
+    const { user, repo } = setup()
+    await card(1042)
+    const board = screen.getByRole('region', { name: 'Канбан-доска тикетов' })
+    const sla = within(screen.getByRole('group', { name: 'Фильтр по SLA' }))
+    const assignee = within(screen.getByRole('group', { name: 'Фильтр по исполнителю' }))
+    const field = screen.getByLabelText('Номер тикета')
+    await user.type(field, '#1042')
+    const get = vi.spyOn(repo, 'getTicket')
+    const list = vi.spyOn(repo, 'listTickets')
+    await user.selectOptions(screen.getByLabelText('Категория'), 'navigation')
+    await user.click(assignee.getByRole('button', { name: 'Без исполнителя' }))
+    await user.click(sla.getByRole('button', { name: /^Просрочен/ }))
+    expect(within(board).queryAllByRole('button', { name: /^Тикет #/ })).toHaveLength(0)
+    expect(within(board).getByRole('status', { name: 'Результат фильтрации' })).toHaveTextContent('По выбранным фильтрам ничего не найдено')
+    expect(screen.queryByText('Обращений пока нет')).toBeNull()
+    const reset = screen.getByRole('button', { name: 'Сбросить фильтры' })
+    reset.focus()
+    await user.keyboard('{Enter}')
+    expect(sla.getByRole('button', { name: /^Все/ })).toHaveFocus()
+    expect(sla.getByRole('button', { name: /^Все/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(assignee.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Категория')).toHaveValue('all')
+    expect(field).toHaveValue('#1042')
+    expect(screen.queryByText('По выбранным фильтрам ничего не найдено')).toBeNull()
+    expect(within(board).queryAllByRole('button', { name: /^Тикет #/ })).toHaveLength(11)
+    expect(list).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+    const restored = await card(1042)
+    restored.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: /^Тикет #1042/ })).toHaveFocus()
+  })
+
+  it('при пустом результате фильтра не скрывает ошибку обновления и восстанавливает кэш', async () => {
+    const { user, repo } = setup()
+    await card(1042)
+    await user.selectOptions(screen.getByLabelText('Категория'), 'navigation')
+    await user.click(screen.getByRole('button', { name: 'Без исполнителя' }))
+    await user.click(screen.getByRole('button', { name: /^Просрочен/ }))
+    const list = vi.spyOn(repo, 'listTickets').mockRejectedValue(new ApiError('NETWORK', 'Нет соединения', 0))
+    fireEvent(document, new Event('visibilitychange'))
+    expect(await screen.findByText(/Доска не обновилась/)).toHaveTextContent('Показаны данные последней загрузки.')
+    expect(screen.getByRole('status', { name: 'Результат фильтрации' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
+    expect(await card(1042)).toBeInTheDocument()
+    expect(screen.getByText(/Доска не обновилась/)).toBeVisible()
+    list.mockRestore()
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(screen.queryByText(/Доска не обновилась/)).toBeNull())
+    expect(await card(1042)).toBeInTheDocument()
+  })
+
   it('пустая система — пустое состояние', async () => {
     setup((repo) => repo.setScenario('empty'))
     expect(await screen.findByText('Обращений пока нет')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull()
   })
 
   it('нет сети — ошибка с «Повторить», после восстановления доска загружается', async () => {

@@ -340,3 +340,70 @@ test('открытие по номеру: 320/1920 px, фильтр и фоку�
     await expect(other.getByLabel('Номер тикета')).toBeFocused()
   }
 })
+
+test('пустой результат фильтра: сброс клавиатурой возвращает карточки на 320/1920 px', async ({ page }) => {
+  const id = forBrowser(seed.e2e_sets, 'тикеты').flow
+  await signIn(page, seed.engineers[0])
+  const board = page.getByRole('region', { name: 'Канбан-доска тикетов' })
+  const field = board.getByLabel('Номер тикета')
+  const category = board.getByLabel('Категория')
+  const sla = board.getByRole('group', { name: 'Фильтр по SLA' })
+  const assignee = board.getByRole('group', { name: 'Фильтр по исполнителю' })
+  const slaAll = sla.getByRole('button', { name: /^Все/ })
+  const assigneeAll = assignee.getByRole('button', { name: 'Все' })
+  const matches = board.getByRole('status', { name: 'Результат фильтрации' })
+  const reset = board.getByRole('button', { name: 'Сбросить фильтры' })
+  const cards = board.locator('[data-ticket-open]')
+  await expect(card(page, id)).toBeVisible()
+  const originalCount = await cards.count()
+  expect(originalCount).toBeGreaterThan(0)
+  const originalSla = await slaAll.textContent()
+  const noMatches = async () => {
+    // Синтетические тикеты engineer seed имеют category=navigation; backend seed — maintenance.
+    await category.selectOption('audio')
+    await assignee.getByRole('button', { name: 'Мои' }).click()
+    await sla.getByRole('button', { name: /^Просрочен/ }).click()
+    await expect(cards).toHaveCount(0)
+    await expect(matches).toContainText('Среди загруженных тикетов нет совпадений')
+    await expect(board.getByText('Обращений пока нет')).toHaveCount(0)
+  }
+  const restore = async () => {
+    await reset.focus()
+    await page.keyboard.press('Enter')
+    await expect(slaAll).toBeFocused()
+    await expect(slaAll).toHaveAttribute('aria-pressed', 'true')
+    await expect(assigneeAll).toHaveAttribute('aria-pressed', 'true')
+    await expect(category).toHaveValue('all')
+    await expect(slaAll).toHaveText(originalSla!)
+    await expect(cards).toHaveCount(originalCount)
+    await expect(matches).toHaveCount(0)
+    await expect(field).toHaveValue(`#${id}`)
+  }
+  await field.fill(`#${id}`)
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await noMatches()
+    for (const control of [matches, reset]) {
+      await expect(control).toBeInViewport({ ratio: 0.9 })
+      const box = (await control.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await restore()
+    await card(page, id).focus()
+    await page.keyboard.press('Enter')
+    const panel = page.getByRole('complementary', { name: `Карточка тикета #${id}` })
+    await expect(panel.getByRole('heading', { name: new RegExp(`^Тикет #${id}`) })).toBeFocused()
+    const ticketUrl = page.url()
+    if (width === 1920) {
+      // На широком экране доска остаётся рядом с открытым тикетом.
+      await noMatches()
+      await restore()
+      await expect(panel).toBeVisible()
+      expect(page.url()).toBe(ticketUrl)
+    }
+    await panel.getByRole('button', { name: 'Закрыть карточку тикета' }).click()
+    await expect(card(page, id)).toBeFocused()
+  }
+})
