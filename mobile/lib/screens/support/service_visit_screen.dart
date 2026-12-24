@@ -134,12 +134,42 @@ class _ServiceVisitsScreenState extends State<ServiceVisitsScreen> {
   }
 }
 
-class ServiceVisitScreen extends StatelessWidget {
+class ServiceVisitScreen extends StatefulWidget {
   const ServiceVisitScreen({super.key, required this.ticketId, this.ticket, this.fromChat = false});
 
   final int ticketId;
   final Ticket? ticket;
   final bool fromChat;
+
+  @override
+  State<ServiceVisitScreen> createState() => _ServiceVisitScreenState();
+}
+
+class _ServiceVisitScreenState extends State<ServiceVisitScreen> {
+  final _refresh = GlobalKey<RefreshIndicatorState>();
+  final _requests = <int, Future<(ServiceVisit?, Ticket?)>>{};
+
+  Future<(ServiceVisit?, Ticket?)> _fetch(int ticketId, Ticket? provided) async {
+    final app = AppScope.read(context);
+    final repo = app.repository as ServiceVisitRepository;
+    final visit = await repo.serviceVisit(ticketId);
+    if (visit != null && visit.ticketId != ticketId) throw const FormatException('Не удалось открыть карточку визита');
+    if (visit == null || provided != null) return (visit, provided);
+    try {
+      final linked = await app.repository.ticket(ticketId);
+      return (visit, linked.id == ticketId ? linked : null);
+    } on Exception {
+      return (visit, null);
+    }
+  }
+
+  Future<(ServiceVisit?, Ticket?)> _reload() {
+    final ticketId = widget.ticketId;
+    final provided = widget.ticket?.id == ticketId ? widget.ticket : null;
+    return _requests.putIfAbsent(ticketId, () => _fetch(ticketId, provided).whenComplete(() {
+          _requests.remove(ticketId);
+        }));
+  }
 
   // Контракт не содержит времён этапов и не гарантирует, что отменённый визит был запланирован.
   static const _stages = [
@@ -153,59 +183,76 @@ class ServiceVisitScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final repo = app.repository as ServiceVisitRepository;
     return Scaffold(
       appBar: AppBar(title: const Text('Карточка визита')),
       body: AsyncView<(ServiceVisit?, Ticket?)>(
-        load: () async {
-          final visit = await repo.serviceVisit(ticketId);
-          if (visit == null || ticket != null) return (visit, ticket);
-          try {
-            return (visit, await app.repository.ticket(ticketId));
-          } on Exception {
-            return (visit, null);
-          }
-        },
-        isEmpty: (data) => data.$1 == null,
-        empty: const EmptyState(icon: Icons.event_busy_outlined, title: 'Карточка визита недоступна'),
+        key: ValueKey(widget.ticketId),
+        load: _reload,
         builder: (context, data, reload) {
-          final visit = data.$1!;
+          final visit = data.$1;
           final linked = data.$2;
           final vehicle = app.vehicles.where((v) => v.id == linked?.vehicleId).firstOrNull;
-          final current = _stages.indexOf(visit.state);
+          final current = _stages.indexOf(visit?.state ?? ServiceVisitState.unknown);
           return RefreshIndicator(
+            key: _refresh,
             onRefresh: reload,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(EvSpace.s4),
               children: [
-                Text('Обращение №$ticketId', style: Theme.of(context).textTheme.titleMedium),
-                Text(vehicle == null ? 'Авто недоступно' : '${vehicle.vehicleModel.title} · ${vehicle.vinMasked}'),
-                const SizedBox(height: EvSpace.s4),
-                Text(visit.state.label, key: const Key('visit-state'), style: Theme.of(context).textTheme.titleLarge),
-                if (_time(visit) case final time?) Text(time, key: const Key('visit-confirmed-time')),
-                if (visit.state == ServiceVisitState.pending) const Text('Дата и время ещё не согласованы.'),
-                if (current >= 0) ...[
-                  const SizedBox(height: EvSpace.s4),
-                  Text('Этапы визита', style: Theme.of(context).textTheme.titleMedium),
-                  for (final (i, stage) in _stages.indexed)
-                    ListTile(
-                      leading: Icon(i < current ? Icons.check_circle_outline : Icons.circle_outlined),
-                      title: Text(stage.label),
-                      subtitle: Text(i == current ? 'Текущий этап' : i < current ? 'Пройден' : 'Впереди'),
-                    ),
-                ],
-                if (!fromChat && linked != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton(
-                      key: const Key('visit-open-ticket'),
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => TicketChatScreen(ticket: linked),
-                      )),
-                      child: const Text('Открыть обращение'),
-                    ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const Key('refresh-visit-status'),
+                    onPressed: () => _refresh.currentState?.show(),
+                    style: TextButton.styleFrom(minimumSize: const Size(44, 48)),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Обновить статус'),
                   ),
+                ),
+                if (visit == null)
+                  const EmptyState(icon: Icons.event_busy_outlined, title: 'Карточка визита недоступна')
+                else ...[
+                  Text('Обращение №${widget.ticketId}', style: Theme.of(context).textTheme.titleMedium),
+                  Text(vehicle == null ? 'Авто недоступно' : '${vehicle.vehicleModel.title} · ${vehicle.vinMasked}'),
+                  const SizedBox(height: EvSpace.s4),
+                  Text(visit.state.label, key: const Key('visit-state'), style: Theme.of(context).textTheme.titleLarge),
+                  if (_time(visit) case final time?) Text(time, key: const Key('visit-confirmed-time')),
+                  if (visit.state == ServiceVisitState.pending) const Text('Дата и время ещё не согласованы.'),
+                  if (!widget.fromChat && linked != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton(
+                        key: const Key('visit-open-ticket'),
+                        onPressed: () async {
+                          final ticketId = widget.ticketId;
+                          await Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => TicketChatScreen(ticket: linked),
+                          ));
+                          if (!context.mounted || widget.ticketId != ticketId) return;
+                          // Если запрос начался до возврата из чата, дожидаемся его и читаем заново.
+                          try {
+                            await _requests[ticketId];
+                          } on Exception {
+                            // Следующий запрос отобразит актуальный результат или ошибку.
+                          }
+                          if (context.mounted && widget.ticketId == ticketId) await reload();
+                        },
+                        child: const Text('Открыть обращение'),
+                      ),
+                    ),
+                  if (current >= 0) ...[
+                    const SizedBox(height: EvSpace.s4),
+                    Text('Этапы визита', style: Theme.of(context).textTheme.titleMedium),
+                    for (final (i, stage) in _stages.indexed)
+                      ListTile(
+                        leading: Icon(i < current ? Icons.check_circle_outline : Icons.circle_outlined),
+                        title: Text(stage.label),
+                        subtitle: Text(i == current ? 'Текущий этап' : i < current ? 'Пройден' : 'Впереди'),
+                      ),
+                  ],
+
+                ],
               ],
             ),
           );
