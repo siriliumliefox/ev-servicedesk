@@ -2,7 +2,7 @@
 // SLA, «Решено» — сначала последние решённые. Фильтры SLA / категория / исполнитель — по загруженной
 // выборке. Перенос карточки меняет статус (ADR 0025 п. 7) — механика в `useMoves`: подсвечены только
 // допустимые колонки, «Новые → В работе» — взять в работу, «→ Решено» — с подтверждением.
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, useRef, type FormEvent, type ReactNode } from 'react'
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import {
   Button,
@@ -73,6 +73,14 @@ export function Board({
   const [sla, setSla] = useState<SlaFilter>('all')
   const [category, setCategory] = useState<TicketCategory | 'all'>('all')
   const [assignee, setAssignee] = useState<AssigneeFilter>('all')
+  const slaGroup = useRef<HTMLDivElement>(null)
+  const resetFilters = () => {
+    setSla('all')
+    setCategory('all')
+    setAssignee('all')
+    // Кнопка сброса исчезнет вместе с пустым результатом. Оставляем фокус на постоянном фильтре.
+    slaGroup.current?.querySelector<HTMLButtonElement>('button')?.focus()
+  }
   const [showAllResolved, setShowAllResolved] = useState(false)
   const now = clock()
   const { session } = moves
@@ -110,7 +118,7 @@ export function Board({
             Введите корректный номер тикета, например #1042.
           </p>}
         </form>
-        <div role="group" aria-label="Фильтр по SLA" className="flex flex-wrap items-center gap-2">
+        <div ref={slaGroup} role="group" aria-label="Фильтр по SLA" className="flex flex-wrap items-center gap-2">
           <span className="text-label text-fg-muted">SLA</span>
           {SLA_FILTERS.map((f) => (
             <Chip key={f} selected={sla === f} count={slaCount(f)} onClick={() => setSla(f)}>
@@ -160,6 +168,15 @@ export function Board({
               Доска не обновилась: {errorText(error)} Показаны данные последней загрузки.
             </p>
           ) : null}
+          {visible.length === 0 && (
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border p-3">
+              <div role="status" aria-label="Результат фильтрации" className="min-w-0 text-body-sm">
+                <p className="text-label">По выбранным фильтрам ничего не найдено</p>
+                <p className="text-fg-muted">Среди загруженных тикетов нет совпадений. Измените или сбросьте фильтры.</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={resetFilters}>Сбросить фильтры</Button>
+            </div>
+          )}
           <DndContext sensors={sensors} collisionDetection={pointerWithin} accessibility={{ announcements: SILENT }} {...pointer}>
             <div className="grid min-h-0 flex-1 grid-cols-[repeat(4,minmax(11rem,1fr))] gap-3 overflow-x-auto p-1">
               {TICKET_STATUSES.map((status) => {
