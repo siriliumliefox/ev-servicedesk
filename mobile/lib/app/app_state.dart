@@ -22,6 +22,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _vehicleRefresh++;
+    _unreadRefresh++;
     _sessionEndedSubscription.cancel();
     super.dispose();
   }
@@ -81,6 +83,10 @@ class AppState extends ChangeNotifier {
   Object? _vehiclesError;
   Object? get vehiclesError => _vehiclesError;
 
+  // Только последняя загрузка может обновить данные текущей сессии.
+  int _vehicleRefresh = 0;
+  int _unreadRefresh = 0;
+
   bool _loadingVehicles = false;
   bool get loadingVehicles => _loadingVehicles;
 
@@ -110,6 +116,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signIn() async {
+    _unreadRefresh++;
     _signedIn = true;
     unawaited(push?.register());
     await refresh();
@@ -135,6 +142,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _clearSession() {
+    _vehicleRefresh++;
+    _unreadRefresh++;
+    _loadingVehicles = false;
     _signedIn = false;
     _vehicles = const [];
     _selectedVehicleId = null;
@@ -146,29 +156,45 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final generation = ++_vehicleRefresh;
     _loadingVehicles = true;
     _vehiclesError = null;
     notifyListeners();
+    var loaded = false;
     try {
-      _vehicles = await repository.vehicles();
-      await refreshUnread();
+      final vehicles = await repository.vehicles();
+      if (generation != _vehicleRefresh) return;
+      _vehicles = vehicles;
+      loaded = true;
     } on Exception catch (e) {
       // Сессия завершена во время загрузки — экран входа, а не ошибка главного экрана.
-      if (_signedIn) _vehiclesError = e;
+      if (generation == _vehicleRefresh && _signedIn) _vehiclesError = e;
+    } finally {
+      if (generation == _vehicleRefresh) {
+        _loadingVehicles = false;
+        _bump();
+      }
     }
-    _loadingVehicles = false;
-    _bump();
+    // Гараж (включая отсутствие авто) готов независимо от некритичного счётчика.
+    if (loaded && generation == _vehicleRefresh) unawaited(refreshUnread());
   }
 
   Future<void> refreshUnread() async {
+    final generation = ++_unreadRefresh;
+    int unread;
+    int unreadNews;
     try {
-      final unread = (await repository.notifications()).where((n) => !n.isRead);
-      _unread = unread.length;
-      _unreadNews = unread.where((n) => n.type.isNews).length;
-      notifyListeners();
-    } on Exception {
-      // Счётчик непрочитанных не критичен: при ошибке остаётся прежним.
+      final items = (await repository.notifications()).where((n) => !n.isRead);
+      unread = items.length;
+      unreadNews = items.where((n) => n.type.isNews).length;
+    } on Object {
+      // Счётчик непрочитанных не критичен: при ошибке сети или контракта остаётся прежним.
+      return;
     }
+    if (generation != _unreadRefresh) return;
+    _unread = unread;
+    _unreadNews = unreadNews;
+    notifyListeners();
   }
 
   void selectVehicle(int vehicleId) {
