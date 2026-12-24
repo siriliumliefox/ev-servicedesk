@@ -69,6 +69,7 @@ void main() {
     String? status() => tester.widget<Text>(find.byKey(_state)).data;
     expect(status(), ServiceVisitState.pending.label);
     expect(find.byKey(const Key('visit-confirmed-time')), findsNothing);
+    expect(refresh, findsOneWidget);
     expect(tester.getSize(refresh).height, greaterThanOrEqualTo(44));
     expect(tester.getSize(refresh).width, greaterThanOrEqualTo(44));
 
@@ -92,6 +93,7 @@ void main() {
     repo.current = ServiceVisitState.completed;
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(_state), -180, scrollable: find.byType(Scrollable).first);
     expect(status(), ServiceVisitState.completed.label);
     expect(repo.reads, everyElement(_id));
     expect(tester.takeException(), isNull);
