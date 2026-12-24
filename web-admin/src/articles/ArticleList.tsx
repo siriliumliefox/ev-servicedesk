@@ -1,6 +1,6 @@
 // База знаний: список статей с поиском и фильтрами (ТЗ 4.4). Админ видит и черновики. Фильтры — запросом
 // к API, все страницы выборки (глава 22, ADR 0026 п. 2).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ARTICLE_TYPE_LABELS,
   Badge,
@@ -38,14 +38,22 @@ export function ArticleList({ onOpen, onCreate }: { onOpen: (id: number) => void
     [repo, search, type, publish],
   )
   const items = data.data ?? []
+  const filtered = search.trim() !== '' || type !== 'all' || publish !== 'all'
+  const searchGroup = useRef<HTMLDivElement>(null)
+  const resetFilters = () => {
+    setSearch('')
+    setType('all')
+    setPublish('all')
+    searchGroup.current?.querySelector<HTMLInputElement>('input')?.focus()
+  }
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="grid min-w-0 gap-4">
+      <div ref={searchGroup} className="flex min-w-0 flex-wrap items-end justify-between gap-4">
         <TextField
           label="Поиск по статьям"
           type="search"
-          className="w-96"
+          className="w-96 min-w-0 max-w-full"
           placeholder="Заголовок или текст"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -53,7 +61,7 @@ export function ArticleList({ onOpen, onCreate }: { onOpen: (id: number) => void
         <Button onClick={onCreate}>Новая статья</Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div role="group" aria-label="Тип статьи" className="flex items-center gap-2">
+        <div role="group" aria-label="Тип статьи" className="flex flex-wrap items-center gap-2">
           <span className="text-label text-fg-muted">Тип</span>
           {(['all', 'guide', 'troubleshooting'] as const).map((t) => (
             <Chip key={t} selected={type === t} onClick={() => setType(t)}>
@@ -61,7 +69,7 @@ export function ArticleList({ onOpen, onCreate }: { onOpen: (id: number) => void
             </Chip>
           ))}
         </div>
-        <div role="group" aria-label="Статус публикации" className="flex items-center gap-2">
+        <div role="group" aria-label="Статус публикации" className="flex flex-wrap items-center gap-2">
           <span className="text-label text-fg-muted">Статус</span>
           {(
             [
@@ -79,14 +87,22 @@ export function ArticleList({ onOpen, onCreate }: { onOpen: (id: number) => void
 
       {data.error ? (
         <ErrorState error={data.error} onRetry={data.reload} />
-      ) : !data.data ? (
+      ) : !data.data || (data.loading && items.length === 0) ? (
         <LoadingState />
+      ) : items.length === 0 && filtered ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border p-3">
+          <div role="status" aria-label="Результат фильтрации статей" className="min-w-0 text-body-sm">
+            <p className="text-label">По выбранным фильтрам статьи не найдены</p>
+            <p className="text-fg-muted">Измените поиск или сбросьте фильтры.</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={resetFilters}>Сбросить фильтры</Button>
+        </div>
       ) : items.length === 0 ? (
         <EmptyState title="Статей нет" action={<Button variant="secondary" onClick={onCreate}>Создать статью</Button>}>
           Измените фильтры или создайте первую статью.
         </EmptyState>
       ) : (
-        <Card className="p-0">
+        <Card role="region" aria-label="Таблица статей" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
           <table className="w-full text-body-sm">
             <thead className="text-left text-fg-muted">
               <tr className="border-b border-border">
