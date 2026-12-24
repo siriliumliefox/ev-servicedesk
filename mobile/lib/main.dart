@@ -14,6 +14,7 @@ import 'push/push_channel.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding/phone_screen.dart';
 import 'theme/app_theme.dart';
+import 'ui/states.dart';
 
 // Каркас — Глава 4; тема и компоненты — Глава 6; кликабельный прототип на фикстурах — Глава 7 (ADR 0011).
 // Реальный API и авторизация — Глава 18 (ADR 0022): --dart-define=API_BASE_URL=http://host:8000;
@@ -143,6 +144,27 @@ class _Root extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     if (app.restoring) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (app.restoreFailed) {
+      return Scaffold(
+        body: SafeArea(
+          child: Semantics(
+            liveRegion: true,
+            child: EmptyState(
+              icon: Icons.error_outline,
+              title: 'Не удалось восстановить вход',
+              message: 'Повторите попытку. Если ошибка повторится, перезапустите приложение.',
+              action: FilledButton.icon(
+                key: const Key('retry-session-restore'),
+                style: FilledButton.styleFrom(minimumSize: const Size(44, 48)),
+                onPressed: app.restoreSession,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Повторить'),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return app.signedIn ? const HomeShell() : const PhoneScreen();
   }
 }

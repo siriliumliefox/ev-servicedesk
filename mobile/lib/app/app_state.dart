@@ -22,6 +22,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _restoreAttempt = null;
     _sessionEndedSubscription.cancel();
     super.dispose();
   }
@@ -85,8 +86,11 @@ class AppState extends ChangeNotifier {
   bool get loadingVehicles => _loadingVehicles;
 
   /// Проверка сохранённой сессии при запуске — на это время экран загрузки вместо онбординга.
-  bool _restoring = false;
-  bool get restoring => _restoring;
+  Object? _restoreAttempt;
+  bool get restoring => _restoreAttempt != null;
+
+  bool _restoreFailed = false;
+  bool get restoreFailed => _restoreFailed;
 
   /// Сообщение на экране входа (сессия завершена сервером); показывается один раз.
   String? _notice;
@@ -98,10 +102,21 @@ class AppState extends ChangeNotifier {
 
   /// Сохранённая сессия — сразу главный экран; без сети он покажет «Нет подключения» (ADR 0022 п. 10).
   Future<void> restoreSession() async {
-    _restoring = true;
+    if (_restoreAttempt != null || _signedIn) return;
+    final attempt = Object();
+    _restoreAttempt = attempt;
+    _restoreFailed = false;
     notifyListeners();
-    final restored = await repository.restoreSession();
-    _restoring = false;
+    var restored = false;
+    try {
+      restored = await repository.restoreSession();
+    } on Object {
+      // Ошибка чтения хранилища не означает, что вход утерян. Не сбрасываем токен.
+      if (identical(_restoreAttempt, attempt)) _restoreFailed = true;
+    }
+    // Завершение сессии, новый вход или dispose отменяют право старого ответа менять UI.
+    if (!identical(_restoreAttempt, attempt)) return;
+    _restoreAttempt = null;
     if (restored) {
       await signIn();
     } else {
@@ -110,6 +125,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signIn() async {
+    _restoreAttempt = null;
+    _restoreFailed = false;
     _signedIn = true;
     unawaited(push?.register());
     await refresh();
@@ -135,6 +152,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _clearSession() {
+    _restoreAttempt = null;
+    _restoreFailed = false;
     _signedIn = false;
     _vehicles = const [];
     _selectedVehicleId = null;
