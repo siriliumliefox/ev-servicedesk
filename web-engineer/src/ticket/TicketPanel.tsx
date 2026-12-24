@@ -87,8 +87,11 @@ export function TicketPanel({
   const [showReplies, setShowReplies] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const expiredAt = useRef(0)
-  /** Неподтверждённая отправка: повтор того же текста — с тем же ключом (ADR 0031). */
-  const pending = useRef<{ text: string; key: string } | null>(null)
+  const inFlight = useRef(false)
+  const draftRevision = useRef(0)
+  // Только неподтверждённые отправки этой монтированной карточки (ADR 0031).
+  // Быстрый ответ не должен уничтожить ключ повтора отдельного черновика.
+  const pending = useRef(new Map<string, string>())
 
   // Новый тикет — фокус на заголовок карточки (клавиатура и скринридер; карточка монтируется по key).
   useEffect(() => {
@@ -103,6 +106,8 @@ export function TicketPanel({
 
   /** Действие с карточкой: проигранный claim — тикет потерян; прочий 409 — показать актуальные данные. */
   const run = async <T,>(action: () => Promise<T>, done: (result: T) => void) => {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setActionError(null)
     try {
@@ -117,22 +122,26 @@ export function TicketPanel({
         if (e instanceof ApiError && e.status === 409) live.reload()
       }
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
 
-  const send = (text: string) => {
+  const send = (text: string, fromComposer: boolean) => {
+    if (!canReply || inFlight.current) return
     // Ответ не дошёл (сбой сети), а сервер сообщение записал — повтор с тем же ключом вернёт
     // его, а не дубль. Другой текст — новое сообщение и новый ключ.
     const body = text.trim()
-    const key = pending.current?.text === body ? pending.current.key : crypto.randomUUID()
-    pending.current = { text: body, key }
+    const key = pending.current.get(body) ?? crypto.randomUUID()
+    pending.current.set(body, key)
+    const revision = draftRevision.current
     return run(
       () => repo.createTicketMessage(ticketId, text, key),
       (message) => {
-        pending.current = null
+        pending.current.delete(body)
         live.append(message)
-        setDraft('')
+        // Очищаем только отправленный черновик, не последующие правки и не независимый текст.
+        if (fromComposer && revision === draftRevision.current) setDraft('')
         setShowReplies(false)
       },
     )
@@ -158,7 +167,7 @@ export function TicketPanel({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (draft.trim()) void send(draft)
+    if (draft.trim()) void send(draft, true)
   }
 
   return (
@@ -276,10 +285,11 @@ export function TicketPanel({
                     modelName={modelName}
                     disabled={!canReply || busy}
                     onInsert={(text) => {
+                      draftRevision.current++
                       setDraft((d) => (d.trim() ? `${d}\n\n${text}` : text))
                       setShowReplies(false)
                     }}
-                    onSend={(text) => void send(text)}
+                    onSend={(text) => void send(text, false)}
                   />
                 )}
                 <TextArea
@@ -288,7 +298,7 @@ export function TicketPanel({
                   value={draft}
                   disabled={!canReply}
                   hint={replyHint(t, meId)}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => { draftRevision.current++; setDraft(e.target.value) }}
                 />
                 <div className="flex flex-wrap justify-between gap-2">
                   <Button
