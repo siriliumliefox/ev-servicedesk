@@ -1,10 +1,12 @@
 // Плохое соединение (глава 18, ADR 0022 п. 3, 10): медленные ответы, обрыв и тайм-аут на реальном HTTP-слое
 // (HttpClientRepository + ApiClient, сервер — MockClient). Индикатор загрузки, понятная ошибка, «Повторить»,
 // сессия не завершается из-за сети; завершённая сервером сессия — экран входа с сообщением.
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -96,16 +98,52 @@ class _Backend {
   }
 }
 
+// Имитирует отказ хранилища при первом чтении, а не ошибку HTTP.
+// Повтор использует то же хранилище; токен не должен очищаться.
+class _RestoreStore extends MemoryTokenStore {
+  _RestoreStore(super.token);
+
+  int reads = 0;
+  int clears = 0;
+  bool failFirst = true;
+  Completer<String?>? pending;
+
+  @override
+  Future<String?> read() async {
+    reads++;
+    if (failFirst && reads == 1) {
+      throw PlatformException(code: 'keychain_test', message: 'private-test-error');
+    }
+    if (pending case final reply?) {
+      pending = null;
+      return reply.future;
+    }
+    return super.read();
+  }
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    await super.clear();
+  }
+}
+
 Future<_Backend> _start(WidgetTester tester,
-    {String? savedRefresh = 'refresh-1', void Function(_Backend)? setup}) async {
-  tester.view.physicalSize = const Size(390, 844);
+    {String? savedRefresh = 'refresh-1',
+    void Function(_Backend)? setup,
+    TokenStore? tokens,
+    double width = 390,
+    double scale = 1}) async {
+  tester.view.physicalSize = Size(width, 844);
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final backend = _Backend();
   setup?.call(backend);
   final api = ApiClient(
     baseUrl: Uri.parse('http://api.test:8000'),
-    tokens: MemoryTokenStore(savedRefresh),
+    tokens: tokens ?? MemoryTokenStore(savedRefresh),
     httpClient: MockClient(backend.handle),
   );
   await tester.pumpWidget(EvServiceDeskApp(repository: HttpClientRepository(api)));
@@ -113,6 +151,80 @@ Future<_Backend> _start(WidgetTester tester,
 }
 
 void main() {
+  testWidgets('ошибка чтения сохранённого входа: повтор восстанавливает сессию на 320 px', (tester) async {
+    final store = _RestoreStore('refresh-1');
+    final backend = await _start(tester, tokens: store, width: 320, scale: 1.3);
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось восстановить вход'), findsOneWidget);
+    expect(find.textContaining('private-test-error'), findsNothing);
+    expect(find.textContaining('keychain_test'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Получить код'), findsNothing);
+    expect(store.token, 'refresh-1');
+    expect(store.clears, 0);
+    expect(backend.calls, 0);
+
+    final reply = Completer<String?>();
+    store.pending = reply;
+    final retry = find.byKey(const Key('retry-session-restore'));
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+    await tester.tap(retry);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(retry, findsNothing);
+    expect(store.reads, 2);
+    expect(backend.calls, 0);
+
+    reply.complete('refresh-1');
+    await tester.pumpAndSettle();
+    expect(find.text('Салонный фильтр'), findsWidgets);
+    expect(find.text('Не удалось восстановить вход'), findsNothing);
+    expect(find.text('Получить код'), findsNothing);
+    expect(store.clears, 0);
+    expect(backend.paths.where((p) => p == 'POST /v1/auth/refresh').length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('повтор чтения без сохранённого входа: онбординг без HTTP и сброса', (tester) async {
+    final store = _RestoreStore(null);
+    final backend = await _start(tester, tokens: store);
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось восстановить вход'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('retry-session-restore')));
+    await tester.pumpAndSettle();
+    expect(find.text('Получить код'), findsOneWidget);
+    expect(find.text('Не удалось восстановить вход'), findsNothing);
+    expect(store.clears, 0);
+    expect(backend.calls, 0);
+  });
+
+  testWidgets('завершение сессии во время чтения: поздний ответ не восстанавливает вход', (tester) async {
+    final reply = Completer<String?>();
+    final store = _RestoreStore('refresh-1')
+      ..failFirst = false
+      ..pending = reply;
+    final backend = _Backend();
+    final api = ApiClient(
+      baseUrl: Uri.parse('http://api.test:8000'),
+      tokens: store,
+      httpClient: MockClient(backend.handle),
+    );
+    await tester.pumpWidget(EvServiceDeskApp(repository: HttpClientRepository(api)));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await api.endSession(notify: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Получить код'), findsOneWidget);
+    expect(find.text('Сессия завершена — войдите снова'), findsOneWidget);
+
+    reply.complete('refresh-1');
+    await tester.pumpAndSettle();
+    expect(find.text('Получить код'), findsOneWidget);
+    expect(backend.calls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('медленная сеть: индикатор загрузки, затем данные; сессия восстановлена без SMS', (tester) async {
     await _start(tester, setup: (b) => b.latency = const Duration(seconds: 3));
     await tester.pump();
