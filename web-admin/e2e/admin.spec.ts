@@ -154,6 +154,62 @@ test('публикация: число получателей в подтвер�
   }
 })
 
+test('список статей: на 320/1920 px поиск, сброс фильтров и открытие статьи', async ({ page }) => {
+  await signInAdmin(page, seed)
+  await page.getByRole('link', { name: 'База знаний' }).click()
+  const search = page.getByLabel('Поиск по статьям')
+  for (const width of [320, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole('table').getByRole('link').first()).toBeVisible()
+    const box = (await search.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    const type = page.getByRole('group', { name: 'Тип статьи' })
+    const status = page.getByRole('group', { name: 'Статус публикации' })
+    await type.getByRole('button', { name: 'Инструкция' }).click()
+    await status.getByRole('button', { name: 'Черновики' }).click()
+    await search.fill('e2e-no-such-article-zzzzz')
+    const result = page.getByRole('status', { name: 'Результат фильтрации статей' })
+    await expect(result).toHaveText(/По выбранным фильтрам статьи не найдены/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    const reset = page.getByRole('button', { name: 'Сбросить фильтры' })
+    const resetBox = (await reset.boundingBox())!
+    expect(resetBox.x).toBeGreaterThanOrEqual(0)
+    expect(resetBox.x + resetBox.width).toBeLessThanOrEqual(width)
+    await reset.focus()
+    await page.keyboard.press('Enter')
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('')
+    await expect(type.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(status.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true')
+    const table = page.getByRole('region', { name: 'Таблица статей' })
+    await expect(table.getByRole('link').first()).toBeVisible()
+    await table.focus()
+    await expect(table).toBeFocused()
+    if (width === 320) {
+      expect(await table.evaluate((el) => el.scrollWidth)).toBeGreaterThan(await table.evaluate((el) => el.clientWidth))
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => table.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+      await table.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+      const lastHeader = table.getByRole('columnheader', { name: 'Статус' })
+      await expect.poll(() => lastHeader.evaluate((el) => {
+        const bounds = el.getBoundingClientRect()
+        const region = el.closest('[role="region"]')!.getBoundingClientRect()
+        return bounds.left >= region.left - 1 && bounds.right <= region.right + 1
+      })).toBe(true)
+      await table.evaluate((el) => { el.scrollLeft = 0 })
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  const link = page.getByRole('region', { name: 'Таблица статей' }).getByRole('link').first()
+  const href = await link.getAttribute('href')
+  expect(href).toMatch(/^#[/]articles[/][0-9]+$/)
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(url => url.hash === href)
+})
+
 test('статья: «Сохранить и опубликовать» — клиент видит её в базе знаний', async ({ page }) => {
   await signInAdmin(page, seed)
   await page.getByRole('link', { name: 'База знаний' }).click()
