@@ -187,6 +187,19 @@ test('список статей: на 320/1920 px поиск, сброс фил�
     await expect(table.getByRole('link').first()).toBeVisible()
     await table.focus()
     await expect(table).toBeFocused()
+    if (width === 320) {
+      expect(await table.evaluate((el) => el.scrollWidth)).toBeGreaterThan(await table.evaluate((el) => el.clientWidth))
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => table.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+      await table.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+      const lastHeader = table.getByRole('columnheader', { name: 'Статус' })
+      await expect.poll(() => lastHeader.evaluate((el) => {
+        const bounds = el.getBoundingClientRect()
+        const region = el.closest('[role="region"]')!.getBoundingClientRect()
+        return bounds.left >= region.left - 1 && bounds.right <= region.right + 1
+      })).toBe(true)
+      await table.evaluate((el) => { el.scrollLeft = 0 })
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   const link = page.getByRole('region', { name: 'Таблица статей' }).getByRole('link').first()
