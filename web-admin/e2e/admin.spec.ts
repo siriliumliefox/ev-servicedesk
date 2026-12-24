@@ -39,6 +39,18 @@ test('регламент ТО → статус клиента меняется �
   await page.getByRole('link', { name: 'Регламенты ТО' }).click()
   await page.getByRole('button', { name: seed.client.model_label }).click()
   await expect(page.getByRole('rowheader', { name: 'Салонный фильтр' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const table = page.getByRole('region', { name: 'Таблица регламентов ТО' })
+  const thresholds = page.getByRole('form', { name: 'Пороги «светофора»' })
+  await table.focus()
+  await expect(table).toBeFocused()
+  expect(await table.evaluate((node) => node.scrollWidth)).toBeGreaterThan(await table.evaluate((node) => node.clientWidth))
+  await table.press('ArrowRight')
+  await expect.poll(() => table.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0)
+  const narrowTable = (await table.boundingBox())!
+  const narrowThresholds = (await thresholds.boundingBox())!
+  expect(narrowThresholds.y).toBeGreaterThanOrEqual(narrowTable.y + narrowTable.height)
 
   await revise(page, 12_000) // 83 % — от «жёлтого с» 70 % до «красного выше» 100 %
   expect(await clientStatus(seed)).toBe('yellow')
@@ -46,6 +58,12 @@ test('регламент ТО → статус клиента меняется �
   expect(await clientStatus(seed)).toBe('red')
   await revise(page, seed.client.interval_km)
   expect(await clientStatus(seed)).toBe('green')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.setViewportSize({ width: 1920, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1920)
+  const desktopTable = (await table.boundingBox())!
+  const desktopThresholds = (await thresholds.boundingBox())!
+  expect(desktopThresholds.x).toBeGreaterThanOrEqual(desktopTable.x + desktopTable.width)
 
   // Три пересмотра — три прежние версии в истории (у модели могли быть и более ранние).
   await page.getByLabel('Показать историю версий').check()

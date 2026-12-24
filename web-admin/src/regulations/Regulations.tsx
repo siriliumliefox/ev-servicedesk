@@ -67,8 +67,8 @@ export function Regulations() {
   )
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_22rem] items-start gap-6">
-      <section aria-labelledby="regs-title" className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <section aria-labelledby="regs-title" className="grid min-w-0 gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="regs-title" className="text-h3">
             Интервалы замены
@@ -129,7 +129,7 @@ export function Regulations() {
         )}
       </section>
 
-      <div className="grid gap-6">
+      <div className="grid min-w-0 gap-6">
         <Thresholds />
         <NewAggregateType onCreated={refresh} />
       </div>
@@ -166,7 +166,7 @@ function RegulationTable({
   // ADR 0009: масляный фильтр — отдельный регламент с интервалом масла; подсказка в форме фильтра.
   const oil = regulations.find((r) => r.aggregate_type_code === 'engine_oil' && !r.is_archived)
   return (
-    <Card className="p-0">
+    <Card role="region" aria-label="Таблица регламентов ТО" tabIndex={0} className="min-w-0 overflow-x-auto p-0">
       <table className="w-full text-body-sm">
         <thead className="text-left text-fg-muted">
           <tr className="border-b border-border">
@@ -278,7 +278,7 @@ function RegulationRow({
       )}
       <td className="px-4 py-3 tabular-nums">{version ?? '—'}</td>
       <td className="px-4 py-3">
-        <span className="flex justify-end gap-2">
+        <span className="flex flex-wrap justify-end gap-2">
           <InlineError error={error} />
           {confirm ? (
             <>
@@ -349,13 +349,13 @@ function RegulationForm({
   return (
     <tr className="border-b border-border bg-surface-subtle">
       <td colSpan={5} className="px-4 py-3">
-        <form onSubmit={submit} className="grid gap-3" aria-label={`Интервал: ${type.name}`}>
+        <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={`Интервал: ${type.name}`}>
           <p className="text-label">{type.name}</p>
           <div className="flex flex-wrap items-start gap-4">
             <TextField
               label="Интервал, км"
               inputMode="numeric"
-              className="w-44"
+              className="w-44 max-w-full"
               hint="Не меньше 500 км"
               value={km}
               onChange={(e) => setKm(e.target.value)}
@@ -363,7 +363,7 @@ function RegulationForm({
             <TextField
               label="Интервал, мес."
               inputMode="numeric"
-              className="w-44"
+              className="w-44 max-w-full"
               value={months}
               onChange={(e) => setMonths(e.target.value)}
             />
@@ -387,7 +387,7 @@ function RegulationForm({
             </p>
           )}
           <InlineError error={error} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={busy}>
               Сохранить
             </Button>
@@ -431,7 +431,7 @@ function ThresholdsForm({ initial }: { initial: { yellow_from_percent: number; r
 
   return (
     <Card>
-      <form onSubmit={submit} className="grid gap-3" aria-labelledby="thresholds-title">
+      <form onSubmit={submit} className="grid min-w-0 gap-3" aria-labelledby="thresholds-title">
         <h2 id="thresholds-title" className="text-h3">
           Пороги «светофора»
         </h2>
@@ -440,7 +440,7 @@ function ThresholdsForm({ initial }: { initial: { yellow_from_percent: number; r
           Общие для всех моделей и агрегатов. Износ — какая часть интервала замены уже пройдена: зелёный — меньше «жёлтого
           с», жёлтый — до «красного выше» включительно, красный — больше.
         </p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
           <TextField label="Жёлтый с, % износа" inputMode="numeric" value={yellow} onChange={(e) => setYellow(e.target.value)} />
           <TextField label="Красный выше, % износа" inputMode="numeric" value={red} onChange={(e) => setRed(e.target.value)} />
         </div>
@@ -479,7 +479,7 @@ function NewAggregateType({ onCreated }: { onCreated: () => void }) {
 
   return (
     <Card>
-      <form onSubmit={submit} className="grid gap-3" aria-labelledby="new-aggregate-title">
+      <form onSubmit={submit} className="grid min-w-0 gap-3" aria-labelledby="new-aggregate-title">
         <h2 id="new-aggregate-title" className="text-h3">
           Новый агрегат
         </h2>
