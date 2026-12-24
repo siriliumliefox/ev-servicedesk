@@ -42,6 +42,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Reuse public Gradle artifacts; only successful develop push jobs save caches.
+          cache: gradle
+          cache-jdk: false
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/develop' }}
+          cache-dependency-path: |
+            mobile/android/**/*.gradle*
+            mobile/android/**/gradle.properties
+            mobile/android/**/gradle-wrapper.properties
+            mobile/android/**/*.versions.toml
+            mobile/android/**/*.lockfile
+            mobile/pubspec.yaml
+            mobile/pubspec.lock
 
       - uses: subosito/flutter-action@v2
         with:
