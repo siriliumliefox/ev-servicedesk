@@ -59,13 +59,13 @@ export default function App({
   const selectedId = match ? Number(match[1]) : null
   const closeTicket = useCallback(() => navigate('/'), [navigate])
   const workspace = useRef<HTMLDivElement>(null)
-  const openingCard = useRef<number | null>(null)
+  const openingCard = useRef<{ id: number; lookup: boolean } | null>(null)
   const hadTicket = useRef(false)
 
   useEffect(() => {
     if (selectedId !== null) {
       hadTicket.current = true
-      if (openingCard.current !== selectedId) openingCard.current = null
+      if (openingCard.current?.id !== selectedId) openingCard.current = null
       return
     }
     if (!hadTicket.current) return
@@ -73,8 +73,9 @@ export default function App({
 
     // Карточка могла переехать в другую колонку после ответа или исчезнуть из-за фильтра.
     const board = workspace.current?.querySelector<HTMLElement>('[data-ticket-board]')
-    const trigger = openingCard.current === null ? null :
-      board?.querySelector<HTMLButtonElement>(`[data-ticket-open="${openingCard.current}"]`)
+    const opener = openingCard.current
+    const trigger = opener?.lookup ? board?.querySelector<HTMLInputElement>('[data-ticket-lookup]') :
+      opener ? board?.querySelector<HTMLButtonElement>(`[data-ticket-open="${opener.id}"]`) : null
     const target = trigger ?? board
     target?.focus()
     openingCard.current = null
@@ -130,8 +131,8 @@ export default function App({
               <Board
                 version={version + boardTick}
                 selectedId={selectedId}
-                onSelect={(id) => {
-                  openingCard.current = id
+                onSelect={(id, fromLookup = false) => {
+                  openingCard.current = { id, lookup: fromLookup }
                   navigate(`/tickets/${id}`)
                 }}
               />
