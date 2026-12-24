@@ -39,6 +39,8 @@ test('регламент ТО → статус клиента меняется �
   await page.getByRole('link', { name: 'Регламенты ТО' }).click()
   await page.getByRole('button', { name: seed.client.model_label }).click()
   await expect(page.getByRole('rowheader', { name: 'Салонный фильтр' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 900 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 
   await revise(page, 12_000) // 83 % — от «жёлтого с» 70 % до «красного выше» 100 %
   expect(await clientStatus(seed)).toBe('yellow')
