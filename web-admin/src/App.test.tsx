@@ -478,6 +478,34 @@ describe('конструктор статей базы знаний', () => {
     expect(await screen.findByRole('link', { name: 'Zeekr 001: голосовой помощник на русском' })).toBeInTheDocument()
   })
 
+  it('поиск без совпадений предлагает сброс, а не создать лишнюю статью', async () => {
+    const { user, click } = setup('/articles')
+    await screen.findByRole('link', { name: 'Завис экран мультимедиа' })
+    const type = within(screen.getByRole('group', { name: 'Тип статьи' }))
+    const status = within(screen.getByRole('group', { name: 'Статус публикации' }))
+    const search = screen.getByLabelText('Поиск по статьям')
+    await click(type.getByRole('button', { name: 'Инструкция' }))
+    await click(status.getByRole('button', { name: 'Черновики' }))
+    await user.type(search, 'e2e-no-such-article-zzzzz')
+    expect(await screen.findByRole('status', { name: 'Результат фильтрации статей' })).toHaveTextContent('По выбранным фильтрам статьи не найдены')
+    expect(screen.queryByText('Статей нет')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Создать статью' })).toBeNull()
+    screen.getByRole('button', { name: 'Сбросить фильтры' }).focus()
+    await user.keyboard('{Enter}')
+    expect(search).toHaveFocus()
+    expect(search).toHaveValue('')
+    expect(type.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true')
+    expect(status.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('link', { name: 'Завис экран мультимедиа' })).toBeInTheDocument()
+  })
+
+  it('действительно пустая база предлагает создать первую статью', async () => {
+    setup('/articles', (repo) => repo.setScenario('empty'))
+    expect(await screen.findByText('Статей нет')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Создать статью' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).toBeNull()
+  })
+
   it('дерево решений: снять с публикации → шаг с переходом; недостижимый шаг — ошибка и запрет публикации', async () => {
     const { user, click } = setup('/articles/10')
     await click(await screen.findByRole('tab', { name: 'Дерево решений · 6 шагов' }))
