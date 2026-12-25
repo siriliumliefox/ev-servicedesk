@@ -61,6 +61,9 @@ class _Troubleshooting extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return AsyncView<List<KnowledgeArticle>>(
+      // Как и в «Обучении», новая модель (включая общие статьи без авто) — новая загрузка.
+      // Старый ответ не должен ни показываться до загрузки, ни заменять данные другой модели.
+      key: ValueKey(modelId),
       reloadKey: (modelId, revision),
       // Без авто — общие статьи (ADR 0024 п. 10).
       load: () => app.repository.articles(modelId, ArticleType.troubleshooting),
