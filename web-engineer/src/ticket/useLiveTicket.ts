@@ -57,6 +57,43 @@ export function useLiveTicket(
   const [attempt, setAttempt] = useState(0)
   // Курсор догрузки — наибольший id из REST-истории, а не из кадров WebSocket (docs/asyncapi.yaml).
   const cursor = useRef(0)
+  const history = useRef<TicketMessage[]>([])
+  const messageScope = useRef<{ repo: EngineerRepository; ticketId: number } | null>(null)
+  const messageRequest = useRef(0)
+  const fullRead = useRef<{ before: Set<number>; received: Map<number, TicketMessage> } | null>(null)
+  const accessLost = useRef(false)
+
+  // Карточка монтируется с key=ticketId. Дополнительно инвалидируем чтения при
+  // размонтировании/смене репозитория и не принимаем результаты прежней подписки.
+  useEffect(() => {
+    messageScope.current = { repo, ticketId }
+    history.current = []
+    setMessages([])
+    accessLost.current = false
+    return () => {
+      messageScope.current = null
+      ++messageRequest.current
+      fullRead.current = null
+    }
+  }, [repo, ticketId])
+
+  const canAcceptMessage = useCallback(
+    () => {
+      const scope = messageScope.current
+      return scope !== null && scope.repo === repo && scope.ticketId === ticketId && !accessLost.current
+    },
+    [repo, ticketId],
+  )
+
+  const recordMessage = useCallback((m: TicketMessage) => {
+    if (!canAcceptMessage()) return
+    const reading = fullRead.current
+    // Полный снимок авторитетен для ранее известной истории. Только новые сообщения
+    // из WebSocket/локальной отправки, поступившие после начала GET, дополнят его.
+    if (reading && !reading.before.has(m.id)) reading.received.set(m.id, m)
+    history.current = merge(history.current, [m])
+    setMessages(history.current)
+  }, [canAcceptMessage])
   const external = useRef(onExternalChange)
   useEffect(() => {
     external.current = onExternalChange
@@ -66,6 +103,9 @@ export function useLiveTicket(
   const assignee = useRef<number | null | undefined>(undefined)
 
   const lose = useCallback(() => {
+    accessLost.current = true
+    ++messageRequest.current
+    fullRead.current = null
     const was = assignee.current
     setLost((current) => current ?? (was === null ? 'claimed_by_other' : was === meId ? 'reassigned' : 'unavailable'))
   }, [meId])
@@ -103,18 +143,33 @@ export function useLiveTicket(
 
   /** Вся история (`afterId` нет) или догрузка после `ready`. */
   const loadMessages = useCallback(
-    (afterId?: number) =>
-      repo.listTicketMessages(ticketId, afterId ? { after_id: afterId } : {}).then(
+    (afterId?: number) => {
+      if (!canAcceptMessage()) return
+      const request = ++messageRequest.current
+      const reading = afterId ? null : {
+        before: new Set(history.current.map((m) => m.id)),
+        received: new Map<number, TicketMessage>(),
+      }
+      fullRead.current = reading
+      return repo.listTicketMessages(ticketId, afterId ? { after_id: afterId } : {}).then(
         (items) => {
+          if (!canAcceptMessage() || request !== messageRequest.current) return
           if (items.length) cursor.current = Math.max(cursor.current, ...items.map((m) => m.id))
-          setMessages((list) => merge(afterId ? list : [], items))
+          // REST имеет приоритет при совпадении id: свежие presigned-ссылки
+          // из перечитывания не заменяем более ранними копиями события.
+          history.current = merge(reading ? [...reading.received.values()] : history.current, items)
+          fullRead.current = null
+          setMessages(history.current)
           setMessagesError(null)
         },
         (e: unknown) => {
+          if (!canAcceptMessage() || request !== messageRequest.current) return
+          fullRead.current = null
           if (!gone(e)) setMessagesError(e)
         },
-      ),
-    [repo, ticketId],
+      )
+    },
+    [repo, ticketId, canAcceptMessage],
   )
 
   useEffect(() => {
@@ -124,24 +179,29 @@ export function useLiveTicket(
   }, [loadTicket, loadMessages, version, attempt])
 
   useEffect(() => {
-    return repo.watchTicket(ticketId, {
+    let subscribed = true
+    const unsubscribe = repo.watchTicket(ticketId, {
       onReady: () => {
+        if (!subscribed) return
         void loadMessages(cursor.current)
         void loadTicket()
       },
-      onMessage: (m) => setMessages((list) => merge(list, [m])),
+      onMessage: (m) => { if (subscribed) recordMessage(m) },
       onTicket: (t) => {
+        if (!subscribed) return
         track(t)
         setTicket((current) => (current ? { ...current, ...t } : current))
         external.current()
       },
       onLost: () => {
+        if (!subscribed) return
         lose()
         external.current()
       },
-      onState: setLive,
+      onState: (state) => { if (subscribed) setLive(state) },
     })
-  }, [repo, ticketId, loadMessages, loadTicket, track, lose])
+    return () => { subscribed = false; unsubscribe() }
+  }, [repo, ticketId, loadMessages, loadTicket, track, lose, recordMessage])
 
   return {
     ticket,
@@ -158,7 +218,7 @@ export function useLiveTicket(
       },
       [track],
     ),
-    append: useCallback((m: TicketMessage) => setMessages((list) => merge(list, [m])), []),
+    append: recordMessage,
     lose,
   }
 }
