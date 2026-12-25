@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routes import (
@@ -20,10 +21,13 @@ from app.api.routes import (
 )
 from app.core import metrics
 from app.core.config import Settings, get_settings
+from app.core.db import get_session_scope
 from app.core.errors import install_error_handlers
 from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import AccessLogMiddleware, configure_logging
 from app.core.pubsub import PubSubHub
+from app.core.readiness import Readiness
+from app.core.redis import get_redis
 from app.core.storage import get_storage, require_bucket
 
 API_PREFIX = "/v1"  # servers в docs/openapi.yaml: http://localhost:8000/v1
@@ -32,6 +36,7 @@ API_PREFIX = "/v1"  # servers в docs/openapi.yaml: http://localhost:8000/v1
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     production = settings.environment == "production"
+    readiness = Readiness()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -70,6 +75,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict:
         """Проверка живости — используется CI (Глава 4) и мониторингом (Глава 26)."""
         return {"status": "ok", "environment": settings.environment}
+
+    @application.get("/ready", include_in_schema=False)
+    async def ready() -> Response:
+        """Internal dependency readiness, not a public API route or a liveness probe."""
+        overrides = application.dependency_overrides
+        available = await readiness.check(
+            settings,
+            overrides.get(get_session_scope, get_session_scope),
+            overrides.get(get_redis, get_redis),
+            overrides.get(get_storage, get_storage),
+        )
+        return JSONResponse(
+            {"status": "ready" if available else "not_ready"},
+            status_code=200 if available else 503,
+            headers={"Cache-Control": "no-store"},
+        )
 
     @application.get("/metrics", include_in_schema=False)
     def prometheus_metrics() -> Response:
