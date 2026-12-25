@@ -132,7 +132,7 @@ def configure_logging(level: int = logging.INFO, log_format: str = "text") -> No
 access_logger = logging.getLogger("app.access")
 # Пробы живости (healthcheck Docker раз в 5 с, blackbox) и сбор метрик — в метриках, но не в
 # журнале: иначе тысячи одинаковых строк в сутки.
-QUIET_ROUTES = frozenset({"/health", "/metrics"})
+QUIET_ROUTES = frozenset({"/health", "/metrics", "/ready"})
 
 
 class AccessLogMiddleware:
