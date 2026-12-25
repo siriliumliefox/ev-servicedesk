@@ -1,10 +1,11 @@
 // Прототип кабинета инженера (Глава 8, ADR 0012): ключевые сценарии и подсчёт кликов для типовых операций
 // (MASTER_CHECKLIST, «Подсчёт кликов для типовых операций инженера»). Клик = одно нажатие мыши; ввод
 // текста кликом не считается. Таблица — docs/design/WEB_PROTOTYPE.md.
+import { StrictMode } from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, PrototypeRepository, type TicketMessage } from '@ev-servicedesk/web-shared'
+import { ApiError, PrototypeRepository, type TicketDetail, type TicketMessage } from '@ev-servicedesk/web-shared'
 import App from './App.tsx'
 import { useLiveTicket } from './ticket/useLiveTicket.ts'
 
@@ -555,6 +556,11 @@ describe('история переписки и живые сообщения', (
     await act(async () => ready.finish([message(3, fresh), message(1)]))
     expect(result.current.messages.map((m) => m.id)).toEqual([1, 3, 4])
     expect(result.current.messages.find((m) => m.id === 3)?.attachments?.[0].file_url).toBe(fresh)
+    act(() => {
+      watch.onMessage?.(message(3, 'https://example.test/stale-event'))
+      result.current.append(message(3, 'https://example.test/stale-response'))
+    })
+    expect(result.current.messages.find((m) => m.id === 3)?.attachments?.[0].file_url).toBe(fresh)
 
     // Первый запрос вернулся последним — не заменяет новое содержимое и не сдвигает REST-курсор.
     await act(async () => initial.finish([message(1), message(2), message(999)]))
@@ -605,4 +611,22 @@ describe('история переписки и живые сообщения', (
     expect(result.current.lost).not.toBeNull()
     expect(result.current.messages.map((m) => m.id)).toEqual([1])
   })
+
+  it('StrictMode: поздняя ошибка чтения предыдущего запуска эффекта не закрывает текущую карточку', async () => {
+    const repo = new PrototypeRepository({ role: 'engineer', now })
+    const author = await repo.getCurrentUser()
+    let rejectOld!: (reason: unknown) => void
+    const old = new Promise<TicketDetail>((_resolve, reject) => { rejectOld = reject })
+    const get = vi.spyOn(repo, 'getTicket').mockReturnValueOnce(old)
+    vi.spyOn(repo, 'watchTicket').mockImplementation(() => () => undefined)
+    const { result } = renderHook(() => useLiveTicket(repo, 1042, author.id, 0, () => undefined), { wrapper: StrictMode })
+    await waitFor(() => {
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(result.current.ticket?.id).toBe(1042)
+    })
+    await act(async () => rejectOld(new ApiError('NOT_FOUND', 'Тикет не найден', 404)))
+    expect(result.current.lost).toBeNull()
+    expect(result.current.error).toBeNull()
+  })
+
 })
