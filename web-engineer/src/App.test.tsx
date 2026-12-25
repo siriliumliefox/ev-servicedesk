@@ -1,11 +1,12 @@
 // Прототип кабинета инженера (Глава 8, ADR 0012): ключевые сценарии и подсчёт кликов для типовых операций
 // (MASTER_CHECKLIST, «Подсчёт кликов для типовых операций инженера»). Клик = одно нажатие мыши; ввод
 // текста кликом не считается. Таблица — docs/design/WEB_PROTOTYPE.md.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, PrototypeRepository } from '@ev-servicedesk/web-shared'
+import { ApiError, PrototypeRepository, type TicketMessage } from '@ev-servicedesk/web-shared'
 import App from './App.tsx'
+import { useLiveTicket } from './ticket/useLiveTicket.ts'
 
 const NOW = new Date('2026-10-10T12:00:00Z')
 const now = () => NOW
@@ -504,5 +505,104 @@ describe('ссылка на тикет', () => {
     } finally {
       write.mockRestore()
     }
+  })
+})
+
+
+describe('история переписки и живые сообщения', () => {
+  function pendingHistory() {
+    let finish!: (messages: TicketMessage[]) => void
+    let fail!: (error: unknown) => void
+    const promise = new Promise<TicketMessage[]>((resolve, reject) => {
+      finish = resolve
+      fail = reject
+    })
+    return { promise, finish, fail }
+  }
+
+  async function liveSetup() {
+    const repo = new PrototypeRepository({ role: 'engineer', now })
+    const author = await repo.getCurrentUser()
+    const detail = await repo.getTicket(1042)
+    const message = (id: number, url?: string): TicketMessage => ({
+      id, author, body: `Сообщение ${id}`, created_at: NOW.toISOString(),
+      ...(url ? { attachments: [{ file_type: 'photo', file_url: url }] } : {}),
+    })
+    const initial = pendingHistory()
+    const list = vi.spyOn(repo, 'listTicketMessages').mockReturnValueOnce(initial.promise)
+    let watch!: Parameters<PrototypeRepository['watchTicket']>[1]
+    vi.spyOn(repo, 'watchTicket').mockImplementation((_id, callbacks) => {
+      watch = callbacks
+      return () => undefined
+    })
+    const view = renderHook(() => useLiveTicket(repo, 1042, author.id, 0, () => undefined))
+    await waitFor(() => expect(view.result.current.ticket?.id).toBe(detail.id))
+    return { repo, message, initial, list, watch, ...view }
+  }
+
+  it('поздняя полная история не теряет WebSocket и отправленный ответ; ссылки REST приоритетнее', async () => {
+    const { initial, message, list, watch, result } = await liveSetup()
+    const ready = pendingHistory()
+    list.mockReturnValueOnce(ready.promise)
+    act(() => watch.onReady?.()) // Курсор ещё 0: второй запрос полной истории.
+    expect(list.mock.calls.map(([, query]) => query)).toEqual([{}, {}])
+    const fresh = 'https://example.test/renewed'
+    act(() => {
+      watch.onMessage?.(message(3, 'https://example.test/event'))
+      result.current.append(message(4))
+      watch.onMessage?.(message(4))
+    })
+    await act(async () => ready.finish([message(3, fresh), message(1)]))
+    expect(result.current.messages.map((m) => m.id)).toEqual([1, 3, 4])
+    expect(result.current.messages.find((m) => m.id === 3)?.attachments?.[0].file_url).toBe(fresh)
+
+    // Первый запрос вернулся последним — не заменяет новое содержимое и не сдвигает REST-курсор.
+    await act(async () => initial.finish([message(1), message(2), message(999)]))
+    expect(result.current.messages.map((m) => m.id)).toEqual([1, 3, 4])
+    const incremental = pendingHistory()
+    list.mockReturnValueOnce(incremental.promise)
+    act(() => watch.onReady?.())
+    expect(list).toHaveBeenLastCalledWith(1042, { after_id: 3 })
+    await act(async () => incremental.finish([message(4), message(5)]))
+    expect(result.current.messages.map((m) => m.id)).toEqual([1, 3, 4, 5])
+  })
+
+  it('при перечитывании полная история авторитетна для старых сообщений и сохраняет новые события', async () => {
+    const { initial, message, list, watch, result } = await liveSetup()
+    await act(async () => initial.finish([message(1, 'https://example.test/old'), message(2)]))
+    const refresh = pendingHistory()
+    list.mockReturnValueOnce(refresh.promise)
+    act(() => result.current.reload())
+    expect(list).toHaveBeenLastCalledWith(1042, {})
+    act(() => {
+      watch.onMessage?.(message(2)) // Повтор старого события не возвращает удалённое из снимка.
+      watch.onMessage?.(message(3))
+      result.current.append(message(4))
+    })
+    const fresh = 'https://example.test/fresh'
+    await act(async () => refresh.finish([message(1, fresh)]))
+    expect(result.current.messages.map((m) => m.id)).toEqual([1, 3, 4])
+    expect(result.current.messages[0].attachments?.[0].file_url).toBe(fresh)
+  })
+
+  it('ошибка устаревшей загрузки не скрывает историю; потерянный тикет не принимает поздние данные', async () => {
+    const { initial, message, list, watch, result } = await liveSetup()
+    const latest = pendingHistory()
+    list.mockReturnValueOnce(latest.promise)
+    act(() => watch.onReady?.())
+    await act(async () => latest.finish([message(1)]))
+    await act(async () => initial.fail(new ApiError('NETWORK', 'Нет соединения', 0)))
+    expect(result.current.messagesError).toBeNull()
+    const late = pendingHistory()
+    list.mockReturnValueOnce(late.promise)
+    act(() => result.current.reload())
+    act(() => watch.onLost?.())
+    await act(async () => late.finish([message(2)]))
+    act(() => {
+      watch.onMessage?.(message(3))
+      result.current.append(message(4))
+    })
+    expect(result.current.lost).not.toBeNull()
+    expect(result.current.messages.map((m) => m.id)).toEqual([1])
   })
 })
