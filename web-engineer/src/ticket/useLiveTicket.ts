@@ -58,7 +58,7 @@ export function useLiveTicket(
   // Курсор догрузки — наибольший id из REST-истории, а не из кадров WebSocket (docs/asyncapi.yaml).
   const cursor = useRef(0)
   const history = useRef<TicketMessage[]>([])
-  const messageScope = useRef<{ repo: EngineerRepository; ticketId: number } | null>(null)
+  const messageScope = useRef<{ repo: EngineerRepository; ticketId: number; active: boolean } | null>(null)
   const messageRequest = useRef(0)
   const fullRead = useRef<{ before: Set<number>; received: Map<number, TicketMessage> } | null>(null)
   const accessLost = useRef(false)
@@ -66,27 +66,27 @@ export function useLiveTicket(
   // Карточка монтируется с key=ticketId. Дополнительно инвалидируем чтения при
   // размонтировании/смене репозитория и не принимаем результаты прежней подписки.
   useEffect(() => {
-    messageScope.current = { repo, ticketId }
+    const scope = { repo, ticketId, active: true }
+    messageScope.current = scope
     history.current = []
-    setMessages([])
+    fullRead.current = null
     accessLost.current = false
-    return () => {
-      messageScope.current = null
-      ++messageRequest.current
-      fullRead.current = null
-    }
+    // Отмена относится только к этому запуску эффекта (включая StrictMode).
+    return () => { scope.active = false }
   }, [repo, ticketId])
 
   const canAcceptMessage = useCallback(
     () => {
       const scope = messageScope.current
-      return scope !== null && scope.repo === repo && scope.ticketId === ticketId && !accessLost.current
+      return scope !== null && scope.active && scope.repo === repo && scope.ticketId === ticketId && !accessLost.current
     },
     [repo, ticketId],
   )
 
   const recordMessage = useCallback((m: TicketMessage) => {
     if (!canAcceptMessage()) return
+    // Повтор события не должен заменять свежие ссылки уже принятого сообщения.
+    if (history.current.some((previous) => previous.id === m.id)) return
     const reading = fullRead.current
     // Полный снимок авторитетен для ранее известной истории. Только новые сообщения
     // из WebSocket/локальной отправки, поступившие после начала GET, дополнят его.
@@ -137,7 +137,13 @@ export function useLiveTicket(
     [lose],
   )
   const loadTicket = useCallback(
-    () => repo.getTicket(ticketId).then(acceptTicket, rejectTicket),
+    () => {
+      const scope = messageScope.current
+      return repo.getTicket(ticketId).then(
+        (detail) => { if (scope?.active && scope === messageScope.current) acceptTicket(detail) },
+        (e: unknown) => { if (scope?.active && scope === messageScope.current) rejectTicket(e) },
+      )
+    },
     [repo, ticketId, acceptTicket, rejectTicket],
   )
 
@@ -145,6 +151,7 @@ export function useLiveTicket(
   const loadMessages = useCallback(
     (afterId?: number) => {
       if (!canAcceptMessage()) return
+      const scope = messageScope.current
       const request = ++messageRequest.current
       const reading = afterId ? null : {
         before: new Set(history.current.map((m) => m.id)),
@@ -153,7 +160,7 @@ export function useLiveTicket(
       fullRead.current = reading
       return repo.listTicketMessages(ticketId, afterId ? { after_id: afterId } : {}).then(
         (items) => {
-          if (!canAcceptMessage() || request !== messageRequest.current) return
+          if (!scope?.active || !canAcceptMessage() || request !== messageRequest.current) return
           if (items.length) cursor.current = Math.max(cursor.current, ...items.map((m) => m.id))
           // REST имеет приоритет при совпадении id: свежие presigned-ссылки
           // из перечитывания не заменяем более ранними копиями события.
@@ -163,7 +170,7 @@ export function useLiveTicket(
           setMessagesError(null)
         },
         (e: unknown) => {
-          if (!canAcceptMessage() || request !== messageRequest.current) return
+          if (!scope?.active || !canAcceptMessage() || request !== messageRequest.current) return
           fullRead.current = null
           if (!gone(e)) setMessagesError(e)
         },
